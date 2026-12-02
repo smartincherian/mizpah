@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
-import { haversineKm, type Kind, type Rite } from "./constants";
+import { haversineKm, nextAfterToday, type Kind, type Rite } from "./constants";
 import { nowIn } from "./tz";
 
 export type Church = {
@@ -99,7 +99,29 @@ export type NearbyResult = Church & {
   /** Current day (0 = Sunday) and "HH:MM" time at the church. */
   local_day: number;
   local_time: string;
+  /** With day "today": the first matching schedule after today, for when today's are over. */
+  later?: { schedule: Schedule; daysAhead: number };
 };
+
+/**
+ * With day "today", when nothing is left today: the soonest matching schedule
+ * on a later day across all nearby churches (earliest day, then time, then distance).
+ */
+export function soonestLater(results: NearbyResult[]) {
+  let best: { church: NearbyResult; schedule: Schedule; daysAhead: number } | undefined;
+  for (const r of results) {
+    if (!r.later) continue;
+    const { schedule, daysAhead } = r.later;
+    if (
+      !best ||
+      daysAhead < best.daysAhead ||
+      (daysAhead === best.daysAhead && schedule.start_time < best.schedule.start_time)
+    ) {
+      best = { church: r, schedule, daysAhead };
+    }
+  }
+  return best && { church_id: best.church.id, church_name: best.church.name, lat: best.church.lat, lng: best.church.lng, distance_km: best.church.distance_km, rite: best.church.rite, schedule: best.schedule, daysAhead: best.daysAhead };
+}
 
 /**
  * Churches within radiusKm of (lat, lng), nearest first, each with the
@@ -150,15 +172,12 @@ export async function findNearby(opts: {
     .map((c) => {
       const now = nowIn(c.timezone || "UTC");
       const wantDay = day === "today" ? now.day : day;
-      const schedules = all.filter(
-        (s) =>
-          s.church_id === c.id &&
-          (wantDay === undefined || s.day_of_week === wantDay) &&
-          (!rite || (s.rite || c.rite) === rite),
-      );
-      return { ...c, schedules, local_day: now.day, local_time: now.time };
+      const mine = all.filter((s) => s.church_id === c.id && (!rite || (s.rite || c.rite) === rite));
+      const schedules = mine.filter((s) => wantDay === undefined || s.day_of_week === wantDay);
+      const later = day === "today" ? nextAfterToday(mine, now.day) : undefined;
+      return { ...c, schedules, later, local_day: now.day, local_time: now.time };
     })
-    .filter((c) => (filtering ? c.schedules.length > 0 : true));
+    .filter((c) => (filtering ? c.schedules.length > 0 || Boolean(c.later) : true));
 }
 
 /** Cached per request: generateMetadata and the page both load the profile. */

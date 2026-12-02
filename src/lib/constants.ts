@@ -91,3 +91,28 @@ export const RITES = [
 export type Rite = (typeof RITES)[number][0];
 export const RITE_LABEL = Object.fromEntries(RITES) as Record<Rite, string>;
 export const isRite = (v: string): v is Rite => v in RITE_LABEL;
+
+/**
+ * The first schedule after today, looking up to a week ahead. Same weekday a week
+ * later counts too (daysAhead 7), for a church with something only once a week.
+ */
+export function nextAfterToday<T extends { day_of_week: number; start_time: string }>(
+  schedules: T[],
+  today: number,
+): { schedule: T; daysAhead: number } | undefined {
+  for (let ahead = 1; ahead <= 7; ahead++) {
+    const d = (today + ahead) % 7;
+    const first = schedules
+      .filter((s) => s.day_of_week === d)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time))[0];
+    if (first) return { schedule: first, daysAhead: ahead };
+  }
+  return undefined;
+}
+
+/** "tomorrow", "on Thursday", "next Monday". */
+export function whenAhead(daysAhead: number, dayOfWeek: number) {
+  if (daysAhead === 1) return "tomorrow";
+  if (daysAhead === 7) return `next ${DAYS[dayOfWeek]}`;
+  return `on ${DAYS[dayOfWeek]}`;
+}

@@ -15,6 +15,7 @@ import {
   formatDistance,
   formatTime,
   usesMiles,
+  whenAhead,
   type Kind,
   type Rite,
 } from "@/lib/constants";
@@ -39,6 +40,17 @@ type Result = {
   local_day: number;
   local_time: string;
   schedules: Schedule[];
+};
+/** The soonest time after today, sent when nothing is left today. */
+type Later = {
+  church_id: number;
+  church_name: string;
+  lat: number;
+  lng: number;
+  distance_km: number;
+  rite: Rite;
+  schedule: Schedule;
+  daysAhead: number;
 };
 type Filters = { origin: [number, number] | null; kind: Kind; day: string; radiusKm: number; rite: Rite | "" };
 
@@ -98,6 +110,7 @@ export default function NearbyFinder({
   const { origin, kind, day, radiusKm, rite } = filters;
   const [originLabel, setOriginLabel] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
+  const [later, setLater] = useState<Later | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
@@ -121,6 +134,7 @@ export default function NearbyFinder({
       const res = await fetch(`/api/nearby?${params}`, { signal: ctrl.signal });
       const data = await res.json();
       setResults(data.results ?? []);
+      setLater(data.later ?? null);
       setLoading(false);
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
@@ -323,6 +337,45 @@ export default function NearbyFinder({
                     href={`/churches/${soonest.r.id}`}
                     className="flex h-[46px] flex-[1_1_140px] items-center justify-center rounded-full border-[1.5px] border-white/70 font-extrabold text-on-primary hover:bg-white/10"
                   >
+                    All timings
+                  </Link>
+                </div>
+              </section>
+            ) : isToday && later && !loading ? (
+              <section aria-label="Next on another day" className="flex flex-col gap-3.5 rounded-3xl border border-line bg-white p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[0.95rem] font-bold text-ink-soft">
+                      {list.length > 0
+                        ? `Today's ${SHORT[kind]} is over near ${originLabel === "you" ? "you" : originLabel}.`
+                        : `No ${SHORT[kind]} today near ${originLabel === "you" ? "you" : originLabel}.`}
+                    </p>
+                    <p className="mt-1 font-display text-[1.65rem] leading-tight font-extrabold">
+                      Next {SHORT[kind]} {whenAhead(later.daysAhead, later.schedule.day_of_week)} at{" "}
+                      <span className="time text-primary">{formatTime(later.schedule.start_time, locale)}</span>
+                    </p>
+                    <p className="mt-1.5 text-[1.05rem] font-bold">{later.church_name}</p>
+                    <p className="text-[0.95rem] text-ink-soft">
+                      {[
+                        formatDistance(later.distance_km, locale),
+                        later.schedule.language,
+                        RITE_LABEL[(later.schedule.rite || later.rite) as Rite],
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${later.lat},${later.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn flex-[1_1_140px]"
+                  >
+                    Directions
+                  </a>
+                  <Link href={`/churches/${later.church_id}`} className="btn-quiet flex-[1_1_140px]">
                     All timings
                   </Link>
                 </div>

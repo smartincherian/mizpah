@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { findNearby } from "@/lib/data";
+import { findNearby, soonestLater } from "@/lib/data";
 import { KINDS, isRite, type Kind } from "@/lib/constants";
 
 export async function GET(req: NextRequest) {
@@ -19,6 +19,10 @@ export async function GET(req: NextRequest) {
   const riteParam = p.get("rite") ?? "";
   const rite = isRite(riteParam) ? riteParam : undefined;
 
-  const results = await findNearby({ lat, lng, radiusKm, kind, day, rite });
-  return NextResponse.json({ results });
+  const all = await findNearby({ lat, lng, radiusKm, kind, day, rite });
+  // The list shows only churches with something on the chosen day; `later` covers
+  // "today's are over, the next one is tomorrow at …".
+  const results = all.filter((r) => r.schedules.length > 0);
+  const later = day === "today" ? soonestLater(all) : undefined;
+  return NextResponse.json({ results, later: later ?? null });
 }

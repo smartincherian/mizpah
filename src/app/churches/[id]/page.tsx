@@ -6,7 +6,7 @@ import { ShareLinks } from "@/components/ShareLinks";
 import { AddScheduleForm } from "@/components/ScheduleForms";
 import { getCurrentUser } from "@/lib/auth";
 import { getChurch, getSchedulesForChurch, getUsernameById, type Schedule } from "@/lib/data";
-import { DAYS, KINDS, KIND_LABEL, KIND_TONE, RITE_LABEL, formatTime } from "@/lib/constants";
+import { DAYS, KINDS, KIND_LABEL, KIND_TONE, RITE_LABEL, formatTime, nextAfterToday, whenAhead } from "@/lib/constants";
 import { getLocale } from "@/lib/locale";
 import { siteOrigin } from "@/lib/site";
 import { nowIn } from "@/lib/tz";
@@ -46,6 +46,15 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
   const minsToNext = nextToday
     ? Number(nextToday.start_time.slice(0, 2)) * 60 + Number(nextToday.start_time.slice(3, 5)) - (nh * 60 + nm)
     : 0;
+  // Nothing left today: say what's over and when the next one is.
+  const heldToday = KINDS.filter((k) => schedules.some((s) => s.day_of_week === now.day && s.kind === k));
+  const overToday = heldToday.length
+    ? `Today's ${new Intl.ListFormat("en", { type: "conjunction" }).format(heldToday.map((k) => (k === "mass" ? "Mass" : KIND_LABEL[k])))} ${heldToday.length > 1 ? "are" : "is"} over.`
+    : "Nothing listed for today.";
+  // Prefer the next Mass; fall back to whatever comes next.
+  const later = nextToday
+    ? undefined
+    : (nextAfterToday(schedules.filter((s) => s.kind === "mass"), now.day) ?? nextAfterToday(schedules, now.day));
   const languages = [...new Set(schedules.map((s) => s.language).filter(Boolean))];
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${church.lat},${church.lng}`;
 
@@ -211,9 +220,23 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
               </div>
             </div>
           ) : (
-            <div className="rounded-[20px] bg-white px-4.5 py-4 text-ink-soft ring-1 ring-line">
-              <p className="eyebrow">Today</p>
-              <p className="font-bold text-ink">Nothing more listed for today.</p>
+            <div className="flex items-center gap-3 rounded-[20px] border border-line bg-white px-4.5 py-4">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-primary">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M3 10h18M8 3v4M16 3v4" />
+              </svg>
+              <div>
+                <p className="text-[0.95rem] font-bold text-ink-soft">{overToday}</p>
+                {later ? (
+                  <p className="text-lg font-extrabold">
+                    Next {later.schedule.kind === "mass" ? "Mass" : KIND_LABEL[later.schedule.kind]}{" "}
+                    {whenAhead(later.daysAhead, later.schedule.day_of_week)} at{" "}
+                    <span className="time text-primary">{formatTime(later.schedule.start_time, locale)}</span>
+                  </p>
+                ) : (
+                  <p className="font-bold">No times listed yet.</p>
+                )}
+              </div>
             </div>
           )}
 
