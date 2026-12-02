@@ -299,3 +299,39 @@ export async function churchesNear(lat: number, lng: number, meters = 150) {
     .filter((r) => r.meters <= meters)
     .sort((a, b) => a.meters - b.meters);
 }
+
+/**
+ * The diocese most same-rite churches near a point belong to (within ~15 km),
+ * nearest church breaking ties. Undefined if none nearby has one.
+ */
+export async function suggestDiocese(lat: number, lng: number, rites: Rite[], radiusKm = 15) {
+  const d = radiusKm / 111;
+  const dl = radiusKm / (111 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  const rows = await db.all<{ diocese: string; lat: number; lng: number }>(
+    `SELECT diocese, lat, lng FROM churches
+     WHERE diocese <> '' AND rite = ANY($5::text[])
+       AND lat BETWEEN $1 AND $2 AND lng BETWEEN $3 AND $4`,
+    [lat - d, lat + d, lng - dl, lng + dl, rites],
+  );
+  const tally = new Map<string, { name: string; n: number; nearest: number }>();
+  for (const r of rows) {
+    const km = haversineKm(lat, lng, r.lat, r.lng);
+    if (km > radiusKm) continue;
+    const key = r.diocese.toLowerCase();
+    const t = tally.get(key) ?? { name: r.diocese, n: 0, nearest: Infinity };
+    t.n++;
+    t.nearest = Math.min(t.nearest, km);
+    tally.set(key, t);
+  }
+  const best = [...tally.values()].sort((a, b) => b.n - a.n || a.nearest - b.nearest)[0];
+  return best ? { diocese: best.name, churches: best.n } : undefined;
+}
+
+/** Dioceses already used by churches of these rites. */
+export function getDiocesesForRites(rites: Rite[]) {
+  return db.all<{ name: string }>(
+    `SELECT min(diocese) AS name FROM churches WHERE diocese <> '' AND rite = ANY($1::text[])
+     GROUP BY lower(diocese) ORDER BY lower(min(diocese))`,
+    [rites],
+  );
+}

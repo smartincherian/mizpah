@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import Map from "./Map";
 import PlaceSearch from "./PlaceSearch";
 import { getBrowserLocation } from "./geo";
 import { FormMessage, SubmitButton } from "./FormBits";
 import type { FormState } from "@/lib/actions";
-import { RITES } from "@/lib/constants";
+import { RITES, isRite, type Rite } from "@/lib/constants";
+import { knownDioceses } from "@/lib/dioceses";
 
 type Initial = {
   id?: number;
@@ -46,7 +47,48 @@ export default function ChurchForm({
   const [city, setCity] = useState(initial.city ?? "");
   const [phone, setPhone] = useState(initial.phone ?? "");
   const [website, setWebsite] = useState(initial.website ?? "");
+  const startRite: Rite = initial.rite && isRite(initial.rite) ? initial.rite : "latin";
+  const [rite, setRite] = useState<Rite>(startRite);
+  const [diocese, setDiocese] = useState(initial.diocese ?? "");
+  const [dioceseOptions, setDioceseOptions] = useState<string[]>(() => merge(knownDioceses(startRite), dioceses));
+  const [dioceseNote, setDioceseNote] = useState("");
+  // Once someone types or picks a diocese themselves, stop overwriting it.
+  const dioceseTouched = useRef(Boolean(initial.diocese));
   const [locErr, setLocErr] = useState("");
+
+  /** Refresh the diocese list for the rite, and suggest one from nearby same-rite churches. */
+  async function refreshDiocese(r: Rite, pin: [number, number] | null) {
+    setDioceseOptions(merge(knownDioceses(r), []));
+    const q = new URLSearchParams({ rite: r });
+    if (pin) {
+      q.set("lat", String(pin[0]));
+      q.set("lng", String(pin[1]));
+    }
+    try {
+      const res = await fetch(`/api/diocese-suggest?${q}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { options: string[]; suggestion: { diocese: string; churches: number } | null };
+      setDioceseOptions(data.options);
+      if (data.suggestion && !dioceseTouched.current) {
+        setDiocese(data.suggestion.diocese);
+        const n = data.suggestion.churches;
+        setDioceseNote(`Suggested because ${n === 1 ? "a nearby church of this rite is" : `${n} nearby churches of this rite are`} in it. Change it if it's wrong.`);
+      } else if (!dioceseTouched.current) {
+        setDioceseNote("");
+      }
+    } catch {
+      /* suggestions are optional */
+    }
+  }
+
+  function placePin(p: [number, number], zoomTo?: number) {
+    setPicked(p);
+    if (zoomTo) {
+      setCenter(p);
+      setZoom(zoomTo);
+    }
+    refreshDiocese(rite, p);
+  }
   const [deleting, setDeleting] = useState(false);
 
   if (state?.ok) {
@@ -75,9 +117,7 @@ export default function ChurchForm({
                 if (p.city) setCity(p.city);
                 if (p.phone) setPhone(p.phone);
                 if (p.website) setWebsite(p.website);
-                setPicked([p.lat, p.lng]);
-                setCenter([p.lat, p.lng]);
-                setZoom(17);
+                placePin([p.lat, p.lng], 17);
               }}
             />
           )}
@@ -85,20 +125,27 @@ export default function ChurchForm({
             <input name="name" required value={name} onChange={(e) => setName(e.target.value)} className="input w-full" placeholder="St. Joseph's Church" />
           </Field>
           <Field label="Rite" hint="Most parishes are Latin (Roman). Eastern Catholic parishes, like Syro-Malabar or Maronite, should pick theirs.">
-            <select name="rite" defaultValue={initial.rite ?? "latin"} className="input w-full">
+            <select
+              name="rite"
+              value={rite}
+              onChange={(e) => {
+                const r = e.target.value as Rite;
+                setRite(r);
+                // A diocese belongs to one rite, so a suggested one no longer fits.
+                const otherRites = RITES.some(([v]) => v !== r && knownDioceses(v).includes(diocese)) && !knownDioceses(r).includes(diocese);
+                if (!dioceseTouched.current || otherRites) {
+                  dioceseTouched.current = false;
+                  setDiocese("");
+                  setDioceseNote("");
+                }
+                refreshDiocese(r, picked);
+              }}
+              className="input w-full"
+            >
               {RITES.map(([v, label]) => (
                 <option key={v} value={v}>{label}</option>
               ))}
             </select>
-          </Field>
-
-          <Field label="Diocese (optional)" hint="For example, Archdiocese of Verapoly. Pick it from the suggestions if it's there.">
-            <input name="diocese" defaultValue={initial.diocese} list={dioceseListId} className="input w-full" autoComplete="off" />
-            <datalist id={dioceseListId}>
-              {dioceses.map((d) => (
-                <option key={d} value={d} />
-              ))}
-            </datalist>
           </Field>
 
           <div className="space-y-2">
@@ -111,9 +158,7 @@ export default function ChurchForm({
                   setLocErr("");
                   try {
                     const p = await getBrowserLocation();
-                    setPicked(p);
-                    setCenter(p);
-                    setZoom(17);
+                    placePin(p, 17);
                   } catch (e) {
                     setLocErr((e as Error).message);
                   }
@@ -125,9 +170,7 @@ export default function ChurchForm({
                 <PlaceSearch
                   placeholder="Find the church or area…"
                   onSelect={(h) => {
-                    setPicked([h.lat, h.lng]);
-                    setCenter([h.lat, h.lng]);
-                    setZoom(17);
+                    placePin([h.lat, h.lng], 17);
                     if (!address) setAddress(h.label);
                   }}
                 />
@@ -138,7 +181,7 @@ export default function ChurchForm({
               center={center}
               zoom={zoom}
               picked={picked}
-              onPick={(lat, lng) => setPicked([lat, lng])}
+              onPick={(lat, lng) => placePin([lat, lng])}
             />
             <p className="hint">
               {picked ? "Pin placed. Tap the map again to move it onto the church building." : "Tap the map to drop a pin on the church building."}
@@ -146,6 +189,30 @@ export default function ChurchForm({
             <input type="hidden" name="lat" value={picked?.[0] ?? ""} />
             <input type="hidden" name="lng" value={picked?.[1] ?? ""} />
           </div>
+
+          <Field
+            label="Diocese (optional)"
+            hint={dioceseNote || "Pick from the list for this rite, or type it if it isn't there."}
+          >
+            <input
+              name="diocese"
+              value={diocese}
+              onChange={(e) => {
+                dioceseTouched.current = true;
+                setDiocese(e.target.value);
+                setDioceseNote("");
+              }}
+              list={dioceseListId}
+              className="input w-full"
+              autoComplete="off"
+              placeholder={knownDioceses(rite)[0] ? `e.g. ${knownDioceses(rite)[0]}` : ""}
+            />
+            <datalist id={dioceseListId}>
+              {dioceseOptions.map((d) => (
+                <option key={d} value={d} />
+              ))}
+            </datalist>
+          </Field>
 
           <Field label="Address">
             <input
@@ -284,6 +351,15 @@ function MapsLinkBox({ onPlace }: { onPlace: (p: Place) => void }) {
       )}
     </div>
   );
+}
+
+/** Lists joined without case-insensitive duplicates, keeping order. */
+function merge(...lists: string[][]) {
+  const seen = new Set<string>();
+  return lists.flat().filter((n) => {
+    const k = n.toLowerCase();
+    return seen.has(k) ? false : (seen.add(k), true);
+  });
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
