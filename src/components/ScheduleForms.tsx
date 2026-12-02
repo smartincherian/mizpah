@@ -184,10 +184,13 @@ export function CorrectScheduleForm({
   schedule,
   churchRite,
   locale,
+  admin = false,
 }: {
   schedule: ScheduleInit;
   churchRite: Rite;
   locale: string;
+  /** An admin's correction is saved straight away, so the reason is optional. */
+  admin?: boolean;
 }) {
   const [state, action] = useActionState(submitScheduleCorrection, undefined);
   const [deleting, setDeleting] = useState(false);
@@ -199,7 +202,7 @@ export function CorrectScheduleForm({
       <input type="hidden" name="action" value={deleting ? "delete" : "update"} />
       <label className="flex items-start gap-2.5 rounded-2xl border border-line bg-paper p-3.5 text-[0.95rem]">
         <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
-        <span>This no longer happens. Ask a reviewer to remove it.</span>
+        <span>{admin ? "This no longer happens. Remove it." : "This no longer happens. Ask a reviewer to remove it."}</span>
       </label>
       {!deleting && (
         <>
@@ -215,18 +218,18 @@ export function CorrectScheduleForm({
         </>
       )}
       <label className="block space-y-1.5">
-        <span className="label">What&apos;s wrong, and how do you know?</span>
-        <span className="hint block">A reviewer reads this before approving.</span>
+        <span className="label">{admin ? "Note (optional)" : <>What&apos;s wrong, and how do you know?</>}</span>
+        <span className="hint block">{admin ? "Kept with the change history." : "A reviewer reads this before approving."}</span>
         <textarea
           name="reason"
-          required
+          required={!admin}
           rows={3}
           className="input w-full"
           placeholder="The newsletter says Saturday Confession is now 5 to 6 PM."
         />
       </label>
       <FormMessage state={state} />
-      <SubmitButton>Send for review</SubmitButton>
+      <SubmitButton>{admin ? (deleting ? "Remove time" : "Save changes") : "Send for review"}</SubmitButton>
     </form>
   );
 }

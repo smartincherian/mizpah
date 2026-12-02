@@ -28,12 +28,15 @@ export default function ChurchForm({
   initial = {},
   mode,
   dioceses = [],
+  admin = false,
 }: {
   action: (s: FormState, fd: FormData) => Promise<FormState>;
   initial?: Initial;
   mode: "create" | "correct";
   /** Dioceses already entered, offered as suggestions. */
   dioceses?: string[];
+  /** An admin's correction is saved straight away, so the reason is optional. */
+  admin?: boolean;
 }) {
   const [state, formAction] = useActionState(action, undefined);
   const dioceseListId = useId();
@@ -103,7 +106,7 @@ export default function ChurchForm({
       {mode === "correct" && (
         <label className="flex items-start gap-2.5 rounded-2xl border border-line bg-paper p-3.5 text-[0.95rem]">
           <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
-          <span>This church has closed or is listed twice. Ask a reviewer to remove it.</span>
+          <span>{admin ? "This church has closed or is listed twice. Remove it." : "This church has closed or is listed twice. Ask a reviewer to remove it."}</span>
         </label>
       )}
 
@@ -238,10 +241,13 @@ export default function ChurchForm({
       )}
 
       {mode === "correct" && (
-        <Field label="What's wrong, and how do you know?" hint="A reviewer reads this before approving.">
+        <Field
+          label={admin ? "Note (optional)" : "What's wrong, and how do you know?"}
+          hint={admin ? "Kept with the change history." : "A reviewer reads this before approving."}
+        >
           <textarea
             name="reason"
-            required
+            required={!admin}
             rows={3}
             className="input w-full"
             placeholder="The parish office gave me the new phone number on Sunday."
@@ -250,7 +256,7 @@ export default function ChurchForm({
       )}
 
       <FormMessage state={state} />
-      <SubmitButton>{mode === "create" ? "Add church" : "Send for review"}</SubmitButton>
+      <SubmitButton>{mode === "create" ? "Add church" : admin ? (deleting ? "Remove church" : "Save changes") : "Send for review"}</SubmitButton>
     </form>
   );
 }

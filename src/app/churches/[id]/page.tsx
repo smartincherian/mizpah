@@ -66,7 +66,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
       <Link
         key={s.id}
         href={`/schedules/${s.id}/correct`}
-        title="Wrong? Suggest a correction"
+        title={user?.is_admin ? "Edit this time" : "Wrong? Suggest a correction"}
         className={`inline-flex flex-col rounded-xl px-3 py-1.5 transition-shadow hover:ring-2 hover:ring-current ${KIND_TONE[s.kind].wash} ${KIND_TONE[s.kind].text} ${past ? "opacity-45" : ""}`}
       >
         <span className="time text-[1.05rem] leading-tight font-extrabold">
@@ -122,6 +122,15 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
               {church.phone && <a href={`tel:${church.phone}`} className="btn-quiet">Call</a>}
               {church.website && <a href={church.website} target="_blank" rel="noreferrer" className="btn-quiet">Website</a>}
               <ShareLinks name={church.name} url={`${site}/churches/${church.id}`} />
+              {user?.is_admin && (
+                <Link href={`/churches/${id}/correct`} className="btn-quiet">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 20h4L19 9l-4-4L4 16z" />
+                    <path d="M13.5 6.5l4 4" />
+                  </svg>
+                  Edit church
+                </Link>
+              )}
             </div>
           </div>
 
@@ -130,7 +139,9 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
               <h2 className="h-section text-2xl">Timings</h2>
               <a href="#add-time" className="link text-[0.95rem]">+ Add a time</a>
             </div>
-            <p className="hint -mt-2">Local to {cityOf(church.timezone || "UTC")}. Tap a time to correct it.</p>
+            <p className="hint -mt-2">
+              Local to {cityOf(church.timezone || "UTC")}. Tap a time to {user?.is_admin ? "edit or remove" : "correct"} it.
+            </p>
 
             {schedules.length === 0 ? (
               <p className="rounded-[18px] border border-line p-5 text-ink-soft">

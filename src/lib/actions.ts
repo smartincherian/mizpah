@@ -234,20 +234,37 @@ export async function addSchedules(_: FormState, fd: FormData): Promise<FormStat
 // ---------- corrections ----------
 
 const SENT = { ok: "Thanks! Your correction has been sent for review. You can follow it on your profile." };
+const SAVED = { ok: "Saved. The change is live." };
+
+/** Record a correction; an admin's own correction is approved on the spot. */
+async function fileCorrection(
+  user: { id: number; is_admin: boolean },
+  target: "church" | "schedule",
+  targetId: number,
+  action: "update" | "delete",
+  proposed: Record<string, unknown> | null,
+  reason: string,
+): Promise<FormState> {
+  const row = await db.one<{ id: number }>(
+    "INSERT INTO corrections (target_type, target_id, action, proposed, reason, submitted_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    [target, targetId, action, JSON.stringify(proposed ?? {}), reason, user.id],
+  );
+  if (!user.is_admin || !row) return SENT;
+  await tx((t) => applyCorrection(t, row.id, user.id, "Edited by an admin"));
+  revalidatePath("/", "layout");
+  return SAVED;
+}
 
 export async function submitChurchCorrection(_: FormState, fd: FormData): Promise<FormState> {
   const churchId = Number(fd.get("church_id"));
   const user = await requireUser(`/churches/${churchId}/correct`);
   const church = await getChurch(churchId);
   if (!church) return { error: "Church not found." };
-  const reason = str(fd, "reason", 500);
+  const reason = str(fd, "reason", 500) || (user.is_admin ? "Edited by an admin" : "");
   if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
 
   if (str(fd, "action") === "delete") {
-    await db.run(
-      "INSERT INTO corrections (target_type, target_id, action, reason, submitted_by) VALUES ('church', $1, 'delete', $2, $3)",
-      [churchId, reason, user.id],
-    );
+    return fileCorrection(user, "church", churchId, "delete", null, reason);
   } else {
     const c = parseChurch(fd);
     if (typeof c === "string") return { error: c };
@@ -256,12 +273,8 @@ export async function submitChurchCorrection(_: FormState, fd: FormData): Promis
       if (c[k] !== church[k]) changes[k] = c[k];
     }
     if (Object.keys(changes).length === 0) return { error: "You haven't changed anything." };
-    await db.run(
-      "INSERT INTO corrections (target_type, target_id, action, proposed, reason, submitted_by) VALUES ('church', $1, 'update', $2, $3, $4)",
-      [churchId, JSON.stringify(changes), reason, user.id],
-    );
+    return fileCorrection(user, "church", churchId, "update", changes, reason);
   }
-  return SENT;
 }
 
 export async function submitScheduleCorrection(_: FormState, fd: FormData): Promise<FormState> {
@@ -269,14 +282,11 @@ export async function submitScheduleCorrection(_: FormState, fd: FormData): Prom
   const user = await requireUser(`/schedules/${scheduleId}/correct`);
   const sch = await getSchedule(scheduleId);
   if (!sch) return { error: "That time no longer exists." };
-  const reason = str(fd, "reason", 500);
+  const reason = str(fd, "reason", 500) || (user.is_admin ? "Edited by an admin" : "");
   if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
 
   if (str(fd, "action") === "delete") {
-    await db.run(
-      "INSERT INTO corrections (target_type, target_id, action, reason, submitted_by) VALUES ('schedule', $1, 'delete', $2, $3)",
-      [scheduleId, reason, user.id],
-    );
+    return fileCorrection(user, "schedule", scheduleId, "delete", null, reason);
   } else {
     const s = parseScheduleCommon(fd);
     if (typeof s === "string") return { error: s };
@@ -288,16 +298,74 @@ export async function submitScheduleCorrection(_: FormState, fd: FormData): Prom
       if (v !== sch[k as keyof typeof sch]) changes[k] = v;
     }
     if (Object.keys(changes).length === 0) return { error: "You haven't changed anything." };
-    await db.run(
-      "INSERT INTO corrections (target_type, target_id, action, proposed, reason, submitted_by) VALUES ('schedule', $1, 'update', $2, $3, $4)",
-      [scheduleId, JSON.stringify(changes), reason, user.id],
-    );
+    return fileCorrection(user, "schedule", scheduleId, "update", changes, reason);
   }
-  return SENT;
 }
 
 const CHURCH_COLS = new Set(["name", "address", "city", "lat", "lng", "phone", "website", "rite", "diocese"]);
 const SCHEDULE_COLS = new Set(["kind", "day_of_week", "start_time", "end_time", "language", "notes", "rite"]);
+
+
+type Tx = Parameters<Parameters<typeof tx>[0]>[0];
+
+/** Apply a pending correction and mark it approved (used by Review, and by admins' own edits). */
+async function applyCorrection(t: Tx, id: number, reviewerId: number, note: string) {
+  // Lock the row so two reviewers can't approve the same correction twice.
+  const corr = await t.one<{
+    target_type: string;
+    target_id: number;
+    action: string;
+    proposed: string;
+    submitted_by: number;
+  }>("SELECT * FROM corrections WHERE id = $1 AND status = 'pending' FOR UPDATE", [id]);
+  if (!corr) return;
+
+  const table = corr.target_type === "church" ? "churches" : "schedules";
+  const allowed = corr.target_type === "church" ? CHURCH_COLS : SCHEDULE_COLS;
+  let churchId: number | null = null;
+  let label = "";
+  if (corr.target_type === "church") {
+    const c = await t.one<{ id: number; name: string }>("SELECT id, name FROM churches WHERE id = $1", [corr.target_id]);
+    churchId = c?.id ?? null;
+    label = c?.name ?? "a church";
+  } else {
+    const row = await t.one<{ kind: Kind; church_id: number; name: string }>(
+      "SELECT s.kind, s.church_id, c.name FROM schedules s JOIN churches c ON c.id = s.church_id WHERE s.id = $1",
+      [corr.target_id],
+    );
+    churchId = row?.church_id ?? null;
+    label = row ? `${KIND_LABEL[row.kind]} timing at ${row.name}` : "a timing";
+  }
+
+  if (corr.action === "delete") {
+    await t.run(`DELETE FROM ${table} WHERE id = $1`, [corr.target_id]);
+    if (corr.target_type === "church") churchId = null;
+  } else {
+    const changes = JSON.parse(corr.proposed) as Record<string, string | number>;
+    const keys = Object.keys(changes).filter((k) => allowed.has(k));
+    if (keys.length) {
+      await t.run(
+        `UPDATE ${table} SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(", ")}, updated_at = now() WHERE id = $${keys.length + 1}`,
+        [...keys.map((k) => changes[k]), corr.target_id],
+      );
+      if (corr.target_type === "church" && (keys.includes("lat") || keys.includes("lng"))) {
+        const moved = await t.one<{ lat: number; lng: number }>("SELECT lat, lng FROM churches WHERE id = $1", [corr.target_id]);
+        if (moved) await t.run("UPDATE churches SET timezone = $1 WHERE id = $2", [timezoneFor(moved.lat, moved.lng), corr.target_id]);
+      }
+    }
+  }
+  await t.run(
+    "UPDATE corrections SET status = 'approved', reviewed_by = $1, review_note = $2, reviewed_at = now() WHERE id = $3",
+    [reviewerId, note, id],
+  );
+  await addContribution(
+    t,
+    corr.submitted_by,
+    "correction_approved",
+    churchId,
+    `${corr.action === "delete" ? "Removed outdated" : "Corrected"} ${label}`,
+  );
+}
 
 export async function reviewCorrection(fd: FormData) {
   const admin = await requireAdmin();
@@ -314,62 +382,6 @@ export async function reviewCorrection(fd: FormData) {
     redirect("/admin");
   }
 
-  await tx(async (t) => {
-    // Lock the row so two reviewers can't approve the same correction twice.
-    const corr = await t.one<{
-      target_type: string;
-      target_id: number;
-      action: string;
-      proposed: string;
-      submitted_by: number;
-    }>("SELECT * FROM corrections WHERE id = $1 AND status = 'pending' FOR UPDATE", [id]);
-    if (!corr) return;
-
-    const table = corr.target_type === "church" ? "churches" : "schedules";
-    const allowed = corr.target_type === "church" ? CHURCH_COLS : SCHEDULE_COLS;
-    let churchId: number | null = null;
-    let label = "";
-    if (corr.target_type === "church") {
-      const c = await t.one<{ id: number; name: string }>("SELECT id, name FROM churches WHERE id = $1", [corr.target_id]);
-      churchId = c?.id ?? null;
-      label = c?.name ?? "a church";
-    } else {
-      const row = await t.one<{ kind: Kind; church_id: number; name: string }>(
-        "SELECT s.kind, s.church_id, c.name FROM schedules s JOIN churches c ON c.id = s.church_id WHERE s.id = $1",
-        [corr.target_id],
-      );
-      churchId = row?.church_id ?? null;
-      label = row ? `${KIND_LABEL[row.kind]} timing at ${row.name}` : "a timing";
-    }
-
-    if (corr.action === "delete") {
-      await t.run(`DELETE FROM ${table} WHERE id = $1`, [corr.target_id]);
-      if (corr.target_type === "church") churchId = null;
-    } else {
-      const changes = JSON.parse(corr.proposed) as Record<string, string | number>;
-      const keys = Object.keys(changes).filter((k) => allowed.has(k));
-      if (keys.length) {
-        await t.run(
-          `UPDATE ${table} SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(", ")}, updated_at = now() WHERE id = $${keys.length + 1}`,
-          [...keys.map((k) => changes[k]), corr.target_id],
-        );
-        if (corr.target_type === "church" && (keys.includes("lat") || keys.includes("lng"))) {
-          const moved = await t.one<{ lat: number; lng: number }>("SELECT lat, lng FROM churches WHERE id = $1", [corr.target_id]);
-          if (moved) await t.run("UPDATE churches SET timezone = $1 WHERE id = $2", [timezoneFor(moved.lat, moved.lng), corr.target_id]);
-        }
-      }
-    }
-    await t.run(
-      "UPDATE corrections SET status = 'approved', reviewed_by = $1, review_note = $2, reviewed_at = now() WHERE id = $3",
-      [admin.id, note, id],
-    );
-    await addContribution(
-      t,
-      corr.submitted_by,
-      "correction_approved",
-      churchId,
-      `${corr.action === "delete" ? "Removed outdated" : "Corrected"} ${label}`,
-    );
-  });
+  await tx((t) => applyCorrection(t, id, admin.id, note));
   redirect("/admin");
 }
