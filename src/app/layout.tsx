@@ -42,7 +42,7 @@ async function Account() {
   const user = await getCurrentUser();
   if (!user) {
     return (
-      <Link href="/login" className="btn-quiet">
+      <Link href="/login" className="btn-quiet whitespace-nowrap px-4 sm:px-5">
         Log in
       </Link>
     );
@@ -64,7 +64,7 @@ async function AccountExtras() {
   if (!user) return null;
   const pending = user.is_admin ? await countPendingCorrections() : 0;
   return (
-    <div className="ml-auto flex flex-none items-center gap-4 pl-4 text-[0.95rem] font-bold text-ink-soft">
+    <div className="ml-auto flex flex-none items-center gap-4 pr-3 pl-4 text-[0.95rem] font-bold text-ink-soft sm:pr-0">
       {!!user.is_admin && (
         <Link href="/admin" className="flex items-center gap-1.5 hover:text-ink">
           Review
@@ -90,31 +90,35 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col font-sans">
         <header className="border-b border-line bg-white">
-          <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-5 py-3">
-            <Link href="/" className="flex items-center gap-2.5 text-ink">
+          <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 sm:px-5 sm:py-3">
+            <Link href="/" className="flex min-w-0 items-center gap-2 text-ink sm:gap-2.5">
               <Mark />
-              <span className="font-display text-2xl font-extrabold tracking-tight">Mizpah</span>
+              <span className="font-display text-[1.375rem] font-extrabold tracking-tight sm:text-2xl">Mizpah</span>
             </Link>
-            <div className="flex items-center gap-2">
-              <Link href="/churches/new" className="btn whitespace-nowrap px-4 text-[0.95rem]">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <div className="flex flex-none items-center gap-2">
+              <Link
+                href="/churches/new"
+                aria-label="Add a church"
+                className="btn w-11 px-0 text-[0.95rem] whitespace-nowrap sm:w-auto sm:px-4"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
-                Add church
+                <span className="hidden sm:inline">Add church</span>
               </Link>
               <Suspense fallback={<span className="h-11 w-11" />}>
                 <Account />
               </Suspense>
             </div>
           </div>
-          <nav aria-label="Main" className="mx-auto flex max-w-[1200px] items-center gap-1 overflow-x-auto px-5">
+          <nav aria-label="Main" className="mx-auto flex max-w-[1200px] items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] sm:px-5">
             <NavTabs />
             <Suspense fallback={null}>
               <AccountExtras />
             </Suspense>
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 pt-7 pb-12">{children}</main>
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-6 pb-12 sm:px-5 sm:pt-7">{children}</main>
         <footer className="border-t border-line bg-white">
           <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-6 text-sm text-ink-soft">
             <p>Times are shared by fellow parishioners. If something has changed, open the church and suggest a correction.</p>

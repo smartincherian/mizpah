@@ -232,23 +232,38 @@ export async function getUsernameById(id: number) {
   return db.one<{ username: string; name: string }>("SELECT username, name FROM users WHERE id = $1", [id]);
 }
 
-/** Latest contributions across everyone, for the home page's community feed. */
-export function getRecentContributions(limit = 6) {
+/**
+ * Recent community activity for the home page: one entry per church (its latest
+ * contributor), summarising what they did there rather than listing every time.
+ */
+export function getRecentChurchActivity(limit = 6) {
   return db.all<{
-    id: number;
-    kind: string;
-    church_id: number | null;
-    church_name: string | null;
-    description: string;
-    created_at: string;
+    church_id: number;
+    church_name: string;
+    city: string;
     username: string;
     name: string;
+    last_at: string;
+    added: boolean;
+    times: number;
+    fixes: number;
   }>(
-    `SELECT c.id, c.kind, c.church_id, ch.name AS church_name, c.description, c.created_at, u.username, u.name
-     FROM contributions c
-     JOIN users u ON u.id = c.user_id
-     LEFT JOIN churches ch ON ch.id = c.church_id
-     ORDER BY c.created_at DESC, c.id DESC LIMIT $1`,
+    `WITH per_user AS (
+       SELECT church_id, user_id, MAX(created_at) AS last_at,
+              BOOL_OR(kind = 'church_added') AS added,
+              COUNT(*) FILTER (WHERE kind = 'schedule_added')::int AS times,
+              COUNT(*) FILTER (WHERE kind = 'correction_approved')::int AS fixes
+       FROM contributions WHERE church_id IS NOT NULL
+       GROUP BY church_id, user_id
+     ), latest AS (
+       SELECT DISTINCT ON (church_id) * FROM per_user ORDER BY church_id, last_at DESC
+     )
+     SELECT l.church_id, ch.name AS church_name, ch.city, u.username, u.name,
+            l.last_at, l.added, l.times, l.fixes
+     FROM latest l
+     JOIN churches ch ON ch.id = l.church_id
+     JOIN users u ON u.id = l.user_id
+     ORDER BY l.last_at DESC LIMIT $1`,
     [limit],
   );
 }

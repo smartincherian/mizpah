@@ -22,7 +22,7 @@ export default function NavTabs() {
             key={t.href}
             href={t.href}
             aria-current={on ? "page" : undefined}
-            className={`flex-none border-b-[3px] px-3 py-2.5 text-[0.95rem] ${
+            className={`flex-none border-b-[3px] px-2.5 py-2.5 text-[0.95rem] sm:px-3 ${
               on ? "border-primary font-extrabold text-ink" : "border-transparent font-bold text-ink-soft hover:text-ink"
             }`}
           >

@@ -1,15 +1,28 @@
 import Link from "next/link";
 import NearbyFinder from "@/components/NearbyFinder";
-import { getRecentContributions } from "@/lib/data";
+import { getRecentChurchActivity } from "@/lib/data";
 import { seasonFor } from "@/lib/liturgy";
 import { getLocale } from "@/lib/locale";
 import { siteOrigin } from "@/lib/site";
 
-const FEED_TONE: Record<string, { text: string; wash: string }> = {
-  church_added: { text: "text-primary", wash: "bg-primary-soft" },
-  schedule_added: { text: "text-confession", wash: "bg-confession-wash" },
-  correction_approved: { text: "text-adoration", wash: "bg-adoration-wash" },
-};
+type Activity = Awaited<ReturnType<typeof getRecentChurchActivity>>[number];
+
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** One line per church: "Added this church with 6 times", "Added 3 times", "Corrected the details". */
+function summary(a: Activity) {
+  if (a.added) return a.times ? `Added this church with ${plural(a.times, "time")}` : "Added this church";
+  if (a.times) return `Added ${plural(a.times, "time")}${a.fixes ? ` and ${plural(a.fixes, "correction")}` : ""}`;
+  return a.fixes > 1 ? `Made ${plural(a.fixes, "correction")}` : "Corrected the details";
+}
+
+function tone(a: Activity) {
+  if (a.added) return "bg-primary-soft text-primary";
+  if (a.times) return "bg-confession-wash text-confession";
+  return "bg-adoration-wash text-adoration";
+}
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/);
@@ -27,7 +40,7 @@ function ago(iso: string) {
 
 export default async function Home() {
   const season = seasonFor();
-  const [locale, site, feed] = await Promise.all([getLocale(), siteOrigin(), getRecentContributions(6)]);
+  const [locale, site, feed] = await Promise.all([getLocale(), siteOrigin(), getRecentChurchActivity(6)]);
   return (
     <div className="flex flex-col gap-10">
       <NearbyFinder locale={locale} site={site} season={{ name: season.name, note: season.note }} />
@@ -39,26 +52,23 @@ export default async function Home() {
             <Link href="/contributors" className="link text-[0.95rem]">See all</Link>
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
-            {feed.map((f) => {
-              const tone = FEED_TONE[f.kind] ?? FEED_TONE.church_added;
-              return (
-                <article key={f.id} className="card flex flex-col gap-2.5 p-4">
-                  <div className="flex items-center gap-2.5">
-                    <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-extrabold ${tone.wash} ${tone.text}`}>
-                      {initials(f.name)}
-                    </span>
-                    <div className="min-w-0 text-[0.95rem] leading-tight">
-                      <Link href={`/u/${f.username}`} className="font-extrabold text-ink hover:underline">{f.name}</Link>
-                      <div className="text-sm text-ink-soft">{ago(f.created_at)}</div>
-                    </div>
-                  </div>
-                  <p>{f.description}</p>
-                  {f.church_id && f.church_name && (
-                    <Link href={`/churches/${f.church_id}`} className="link text-[0.95rem]">{f.church_name}</Link>
-                  )}
-                </article>
-              );
-            })}
+            {feed.map((f) => (
+              <article key={f.church_id} className="card flex flex-col gap-2 p-4">
+                <Link href={`/churches/${f.church_id}`} className="font-display text-lg leading-snug font-bold text-ink hover:underline">
+                  {f.church_name}
+                  {f.city ? <span className="font-sans text-[0.95rem] font-medium text-ink-soft">, {f.city}</span> : null}
+                </Link>
+                <p className="text-[0.95rem]">{summary(f)}</p>
+                <div className="mt-auto flex items-center gap-2 pt-1 text-sm text-ink-soft">
+                  <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-[0.7rem] font-extrabold ${tone(f)}`}>
+                    {initials(f.name)}
+                  </span>
+                  <span className="min-w-0 truncate">
+                    <Link href={`/u/${f.username}`} className="font-bold text-ink hover:underline">{f.name}</Link>, {ago(f.last_at).toLowerCase()}
+                  </span>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       )}
