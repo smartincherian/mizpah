@@ -260,6 +260,7 @@ export function getRecentChurchActivity(limit = 6) {
     church_id: number;
     church_name: string;
     city: string;
+    timezone: string;
     username: string;
     name: string;
     last_at: string;
@@ -277,7 +278,7 @@ export function getRecentChurchActivity(limit = 6) {
      ), latest AS (
        SELECT DISTINCT ON (church_id) * FROM per_user ORDER BY church_id, last_at DESC
      )
-     SELECT l.church_id, ch.name AS church_name, ch.city, u.username, u.name,
+     SELECT l.church_id, ch.name AS church_name, ch.city, ch.timezone, u.username, u.name,
             l.last_at, l.added, l.times, l.fixes
      FROM latest l
      JOIN churches ch ON ch.id = l.church_id
@@ -334,4 +335,29 @@ export function getDiocesesForRites(rites: Rite[]) {
      GROUP BY lower(diocese) ORDER BY lower(min(diocese))`,
     [rites],
   );
+}
+
+/**
+ * The next Holy Mass at each church, in the church's own time zone: later today,
+ * else the first one on a coming day. Keyed by church id.
+ */
+export async function nextMassFor(churches: { church_id: number; timezone: string }[]) {
+  const out = new Map<number, { start_time: string; daysAhead: number; day_of_week: number }>();
+  if (churches.length === 0) return out;
+  const rows = await db.all<{ church_id: number; day_of_week: number; start_time: string }>(
+    "SELECT church_id, day_of_week, start_time FROM schedules WHERE kind = 'mass' AND church_id = ANY($1::int[]) ORDER BY start_time",
+    [churches.map((c) => c.church_id)],
+  );
+  for (const c of churches) {
+    const mine = rows.filter((r) => r.church_id === c.church_id);
+    const now = nowIn(c.timezone || "UTC");
+    const today = mine.find((r) => r.day_of_week === now.day && r.start_time >= now.time);
+    if (today) {
+      out.set(c.church_id, { start_time: today.start_time, daysAhead: 0, day_of_week: now.day });
+      continue;
+    }
+    const later = nextAfterToday(mine, now.day);
+    if (later) out.set(c.church_id, { start_time: later.schedule.start_time, daysAhead: later.daysAhead, day_of_week: later.schedule.day_of_week });
+  }
+  return out;
 }

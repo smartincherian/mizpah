@@ -1,6 +1,7 @@
 import Link from "next/link";
 import NearbyFinder from "@/components/NearbyFinder";
-import { getRecentChurchActivity } from "@/lib/data";
+import { getRecentChurchActivity, nextMassFor } from "@/lib/data";
+import { formatTime, whenAhead } from "@/lib/constants";
 import { seasonFor } from "@/lib/liturgy";
 import { getLocale } from "@/lib/locale";
 import { siteOrigin } from "@/lib/site";
@@ -41,6 +42,7 @@ function ago(iso: string) {
 export default async function Home() {
   const season = seasonFor();
   const [locale, site, feed] = await Promise.all([getLocale(), siteOrigin(), getRecentChurchActivity(6)]);
+  const nextMass = await nextMassFor(feed);
   return (
     <div className="flex flex-col gap-10">
       <NearbyFinder locale={locale} site={site} season={{ name: season.name, note: season.note }} />
@@ -58,7 +60,20 @@ export default async function Home() {
                   {f.church_name}
                   {f.city ? <span className="font-sans text-[0.95rem] font-medium text-ink-soft">, {f.city}</span> : null}
                 </Link>
-                <p className="text-[0.95rem]">{summary(f)}</p>
+                {(() => {
+                  const m = nextMass.get(f.church_id);
+                  if (!m) return null;
+                  return (
+                    <p className="flex items-center gap-2 rounded-xl bg-mass-wash px-3 py-2 text-mass">
+                      <span className="h-2 w-2 flex-none rounded-full bg-mass" aria-hidden="true" />
+                      <span className="text-[0.95rem] font-bold">
+                        Next Mass {m.daysAhead === 0 ? "today" : whenAhead(m.daysAhead, m.day_of_week)} at{" "}
+                        <span className="time font-extrabold">{formatTime(m.start_time, locale)}</span>
+                      </span>
+                    </p>
+                  );
+                })()}
+                <p className="text-[0.95rem] text-ink-soft">{summary(f)}</p>
                 <div className="mt-auto flex items-center gap-2 pt-1 text-sm text-ink-soft">
                   <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-[0.7rem] font-extrabold ${tone(f)}`}>
                     {initials(f.name)}
