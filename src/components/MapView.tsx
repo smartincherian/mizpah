@@ -75,12 +75,12 @@ function HtmlMarker({ lat, lng, zIndex, children }: { lat: number; lng: number; 
   return el ? createPortal(<div style={{ position: "relative", zIndex }}>{children}</div>, el) : null;
 }
 
-/** A navy pin with a white cross: clearly a church, and clearly ours. */
+/** A blue pin with a white cross: clearly a church, and clearly ours. */
 function ChurchPin({ label, selected, onClick }: { label: string; selected: boolean; onClick?: () => void }) {
   const size = selected ? 1.25 : 1;
   const pin = (
     <svg width={34 * size} height={44 * size} viewBox="0 0 34 44" aria-hidden="true" className="drop-shadow-md">
-      <path d="M17 43S2 28.4 2 17a15 15 0 0 1 30 0c0 11.4-15 26-15 26z" fill="#14213d" stroke="#fff" strokeWidth="2.5" />
+      <path d="M17 43S2 28.4 2 17a15 15 0 0 1 30 0c0 11.4-15 26-15 26z" fill="#2563eb" stroke="#fff" strokeWidth="2.5" />
       <path d="M15.3 8h3.4v4.6h5v3.2h-5V25h-3.4v-9.2h-5v-3.2h5z" fill="#fff" />
     </svg>
   );
@@ -151,7 +151,7 @@ export default function MapView({
   className?: string;
 }) {
   const [openId, setOpenId] = useState<number | null>(null);
-  const frame = `relative w-full overflow-hidden rounded-2xl ring-1 ring-line ${className}`;
+  const frame = `relative w-full overflow-hidden rounded-3xl border border-line ${className}`;
 
   if (!API_KEY) {
     return <div className={`${frame} grid place-items-center bg-paper p-6 text-center text-ink-soft`}>The map isn&apos;t set up yet.</div>;
@@ -205,7 +205,7 @@ export default function MapView({
         </GoogleMap>
 
         {open?.href && (
-          <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-white p-4 shadow-[0_8px_30px_rgba(20,33,61,0.18)] ring-1 ring-line">
+          <div className="absolute inset-x-3 bottom-3 rounded-[18px] border border-line bg-white p-4 shadow-[0_8px_30px_rgba(15,30,61,0.18)]">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-display text-lg font-bold leading-snug">{open.label}</p>
@@ -218,12 +218,12 @@ export default function MapView({
               </button>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link href={open.href} className="btn px-4 py-1.5 text-sm">See times</Link>
+              <Link href={open.href} className="btn btn-sm">See times</Link>
               <a
                 href={`https://www.google.com/maps/dir/?api=1&destination=${open.lat},${open.lng}`}
                 target="_blank"
                 rel="noreferrer"
-                className="btn-quiet px-3 py-1.5 text-sm"
+                className="btn-quiet btn-sm"
               >
                 Directions
               </a>

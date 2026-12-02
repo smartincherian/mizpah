@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Alegreya, Alegreya_Sans } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
+import NavTabs from "@/components/NavTabs";
 import { getCurrentUser } from "@/lib/auth";
 import { countPendingCorrections } from "@/lib/data";
 import { logout } from "@/lib/actions";
@@ -12,53 +13,70 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 const heading = Alegreya({ variable: "--font-heading", subsets: ["latin", "latin-ext"], weight: ["700", "800"] });
-const body = Alegreya_Sans({ variable: "--font-body", subsets: ["latin", "latin-ext"], weight: ["400", "500", "700"] });
+const body = Alegreya_Sans({ variable: "--font-body", subsets: ["latin", "latin-ext"], weight: ["400", "500", "700", "800"] });
 
 export const metadata: Metadata = {
-  title: { default: "MyCatholicBuddy: find Mass, Confession and Adoration near you", template: "%s | MyCatholicBuddy" },
+  title: { default: "Mizpah: find Mass, Confession and Adoration near you", template: "%s | Mizpah" },
   description:
     "Mass, Confession and Eucharistic Adoration times for Catholic churches worldwide, shared and kept up to date by the people who go there.",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
 
 function Mark() {
   // A simple Latin cross on a rounded tile.
   return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <rect width="30" height="30" rx="8" fill="var(--season)" />
-      <path d="M13.2 6h3.6v6h5.2v3.6h-5.2V24h-3.6v-8.4H8V12h5.2z" fill="var(--on-season)" />
+    <svg width="34" height="34" viewBox="0 0 30 30" aria-hidden="true">
+      <rect width="30" height="30" rx="9" fill="var(--color-primary)" />
+      <path d="M13.2 6h3.6v6h5.2v3.6h-5.2V24h-3.6v-8.4H8V12h5.2z" fill="var(--color-on-primary)" />
     </svg>
   );
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
 }
 
 async function Account() {
   const user = await getCurrentUser();
   if (!user) {
     return (
-      <Link href="/login" className="btn-quiet px-4 py-1.5">
+      <Link href="/login" className="btn-quiet">
         Log in
       </Link>
     );
   }
+  return (
+    <Link
+      href={`/u/${user.username}`}
+      aria-label={`Your profile, ${user.name}`}
+      className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-[0.95rem] font-extrabold text-primary hover:bg-[#d4e3ff]"
+    >
+      {initials(user.name)}
+    </Link>
+  );
+}
+
+/** Admin review link and log out, on the right of the tab row. */
+async function AccountExtras() {
+  const user = await getCurrentUser();
+  if (!user) return null;
   const pending = user.is_admin ? await countPendingCorrections() : 0;
   return (
-    <>
+    <div className="ml-auto flex flex-none items-center gap-4 pl-4 text-[0.95rem] font-bold text-ink-soft">
       {!!user.is_admin && (
-        <Link href="/admin" className="hover:text-ink">
+        <Link href="/admin" className="flex items-center gap-1.5 hover:text-ink">
           Review
           {pending > 0 && (
-            <span className="ml-1 rounded-full bg-season px-1.5 text-xs font-bold text-on-season">{pending}</span>
+            <span className="rounded-full bg-primary px-2 text-xs font-extrabold leading-5 text-on-primary">{pending}</span>
           )}
         </Link>
       )}
-      <Link href={`/u/${user.username}`} className="font-semibold text-ink hover:underline">
-        {user.name.split(" ")[0]}
-      </Link>
       <form action={logout}>
-        <button className="hover:text-ink">Log out</button>
+        <button className="font-bold hover:text-ink">Log out</button>
       </form>
-    </>
+    </div>
   );
 }
 
@@ -68,36 +86,39 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${heading.variable} ${body.variable} h-full antialiased`}
-      style={{ ["--season" as string]: season.accent, ["--on-season" as string]: season.onAccent }}
+      style={{ ["--season" as string]: season.accent }}
     >
       <body className="flex min-h-full flex-col font-sans">
         <header className="border-b border-line bg-white">
-          <nav className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
-            <Link href="/" className="flex items-center gap-2.5">
+          <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-5 py-3">
+            <Link href="/" className="flex items-center gap-2.5 text-ink">
               <Mark />
-              <span className="font-display text-[1.45rem] font-extrabold tracking-tight">MyCatholicBuddy</span>
+              <span className="font-display text-2xl font-extrabold tracking-tight">Mizpah</span>
             </Link>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.95rem] text-ink-soft">
-              <Link href="/churches" className="hover:text-ink">Churches</Link>
-              <Link href="/churches/new" className="hover:text-ink">Add a church</Link>
-              <Link href="/contributors" className="hover:text-ink">Contributors</Link>
-              <Suspense fallback={<span className="w-16" />}>
+            <div className="flex items-center gap-2">
+              <Link href="/churches/new" className="btn whitespace-nowrap px-4 text-[0.95rem]">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                Add church
+              </Link>
+              <Suspense fallback={<span className="h-11 w-11" />}>
                 <Account />
               </Suspense>
             </div>
+          </div>
+          <nav aria-label="Main" className="mx-auto flex max-w-[1200px] items-center gap-1 overflow-x-auto px-5">
+            <NavTabs />
+            <Suspense fallback={null}>
+              <AccountExtras />
+            </Suspense>
           </nav>
         </header>
-        <div className="bg-season text-on-season">
-          <p className="mx-auto max-w-6xl px-5 py-1 text-sm">
-            <span className="font-semibold">{season.name}</span>
-            {season.note && <span className="opacity-85">. {season.note}</span>}
-          </p>
-        </div>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:py-10">{children}</main>
-        <footer className="border-t border-line">
-          <div className="mx-auto max-w-6xl px-5 py-6 text-sm text-ink-soft">
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 pt-7 pb-12">{children}</main>
+        <footer className="border-t border-line bg-white">
+          <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-6 text-sm text-ink-soft">
             <p>Times are shared by fellow parishioners. If something has changed, open the church and suggest a correction.</p>
-            <p className="mt-1 text-ink-faint">Place search © OpenStreetMap contributors.</p>
+            <p>Place search © OpenStreetMap contributors.</p>
           </div>
         </footer>
       </body>

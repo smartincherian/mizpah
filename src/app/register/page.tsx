@@ -12,8 +12,8 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
   const nextPath = typeof next === "string" ? next : "/";
   if (await getCurrentUser()) redirect(nextPath);
   return (
-    <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="h-display text-5xl">Join in</h1>
+    <div className="sheet mx-auto max-w-md space-y-5 p-6 sm:p-8">
+      <h1 className="h-display text-[clamp(32px,5vw,44px)]">Join in</h1>
       <p className="text-ink-soft">
         With an account you can add churches and times, suggest corrections, and see everything you&apos;ve contributed on
         your profile.
@@ -22,7 +22,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
       <RegisterForm next={nextPath} />
       <p className="text-ink-soft">
         Already have an account?{" "}
-        <Link className="link font-semibold text-ink" href={`/login?next=${encodeURIComponent(nextPath)}`}>Log in</Link>
+        <Link className="link" href={`/login?next=${encodeURIComponent(nextPath)}`}>Log in</Link>
       </p>
     </div>
   );

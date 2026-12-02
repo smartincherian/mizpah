@@ -12,13 +12,17 @@ export default async function CorrectChurchPage({ params }: PageProps<"/churches
   const [, church, dioceses] = await Promise.all([requireUser(`/churches/${id}/correct`), getChurch(id), getDioceses()]);
   if (!church) notFound();
   return (
-    <div className="max-w-2xl space-y-6">
-      <Link href={`/churches/${id}`} className="link text-ink-soft">Back to {church.name}</Link>
-      <h1 className="h-display text-5xl">Suggest a correction</h1>
+    <div className="mx-auto max-w-2xl space-y-5">
+      <nav aria-label="Breadcrumb" className="text-sm text-ink-soft">
+        <Link href={`/churches/${id}`} className="font-bold text-primary hover:underline">{church.name}</Link> / Suggest a correction
+      </nav>
+      <h1 className="h-display text-[clamp(34px,5vw,48px)]">Suggest a correction</h1>
       <p className="text-ink-soft">
         Change whatever is wrong. A reviewer checks it before it goes live, and once approved it counts towards your profile.
       </p>
-      <ChurchForm action={submitChurchCorrection} mode="correct" initial={church} dioceses={dioceses.map((d) => d.name)} />
+      <div className="sheet p-5 sm:p-7">
+        <ChurchForm action={submitChurchCorrection} mode="correct" initial={church} dioceses={dioceses.map((d) => d.name)} />
+      </div>
     </div>
   );
 }

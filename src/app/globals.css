@@ -1,32 +1,46 @@
 @import "tailwindcss";
 
-/* MyCatholicBuddy tokens
-   ink     Marian navy, all text
-   paper   cool off-white page
-   mass / confession / adoration: liturgical colours of each sacrament
-   --season / --on-season: set per request from the liturgical calendar */
+/* Mizpah theme, matching the "Mizpah · web app" design canvas.
+   primary  brand blue: buttons, links, active states
+   ink      deep navy text; paper: cool blue-white page
+   mass / confession / adoration: one colour per sacrament
+   live     "happening now"
+   --season: today's liturgical colour, used only for the season marker */
 @theme inline {
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-heading), Georgia, serif;
 
-  --color-ink: #14213d;
-  --color-ink-soft: #4a5571;
-  --color-ink-faint: #8a93a8;
-  --color-paper: #f5f6fa;
-  --color-line: #dde1ea;
-  --color-mass: #2b4c9b;
-  --color-mass-wash: #e8edf8;
-  --color-confession: #5b2a86;
-  --color-confession-wash: #f1eaf7;
-  --color-adoration: #8a6219;
+  --color-primary: #2563eb;
+  --color-primary-strong: #1d4ed8;
+  --color-on-primary: #ffffff;
+  --color-primary-soft: #e6efff;
+
+  --color-ink: #0f1e3d;
+  --color-ink-soft: #3f4f6e;
+  --color-ink-faint: #56658a;
+  --color-paper: #f3f7ff;
+  --color-line: #d6e2fa;
+  --color-line-soft: #e7eefc;
+  --color-line-strong: #9fb8e8;
+  --color-photo: #d6e4fc;
+
+  --color-mass: #2563eb;
+  --color-mass-wash: #e6efff;
+  --color-confession: #6a3d9a;
+  --color-confession-wash: #f1ebf8;
+  --color-adoration: #86601a;
   --color-adoration-wash: #fbf3df;
+  --color-adoration-dot: #c4922f;
+
+  --color-live: #1d6b45;
+  --color-live-soft: #e3f4ea;
+  --color-danger: #a4161a;
+
   --color-season: var(--season);
-  --color-on-season: var(--on-season);
 }
 
 :root {
-  --season: #2f6b3f;
-  --on-season: #fff;
+  --season: #6a3d9a;
 }
 
 html {
@@ -37,16 +51,16 @@ html {
 body {
   font-variant-numeric: lining-nums;
   font-size: 1.0625rem;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 ::selection {
-  background: var(--season);
-  color: var(--on-season);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 :focus-visible {
-  outline: 3px solid var(--season);
+  outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }
 
@@ -60,46 +74,68 @@ body {
   .h-section {
     font-family: var(--font-display);
     font-weight: 700;
-    font-size: 1.5rem;
+    font-size: 1.4rem;
     line-height: 1.2;
   }
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 font-semibold transition-[filter] disabled:opacity-60;
-    background: var(--season);
-    color: var(--on-season);
+  .eyebrow {
+    @apply text-[0.8rem] font-extrabold tracking-[0.07em] uppercase;
   }
-  .btn:hover {
-    filter: brightness(1.08);
+
+  /* Buttons: pill shaped, 44px+ touch targets. */
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 font-extrabold text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-60;
   }
   .btn-quiet {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 font-semibold text-ink ring-1 ring-line hover:ring-ink-faint disabled:opacity-60;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-white px-4 py-2 font-extrabold text-ink transition-colors hover:border-line-strong disabled:opacity-60;
   }
+  .btn-sm {
+    @apply min-h-9 px-3.5 py-1 text-[0.9rem];
+  }
+
   .input {
-    @apply rounded-xl border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-ink-faint;
+    @apply min-h-12 rounded-2xl border border-line bg-white px-4 py-2.5 text-ink placeholder:text-ink-faint;
   }
   .input:focus {
     outline: none;
-    border-color: var(--season);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--season) 22%, transparent);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent);
   }
   .label {
-    @apply text-[0.95rem] font-semibold text-ink;
+    @apply text-[0.95rem] font-bold text-ink;
   }
   .hint {
     @apply text-sm text-ink-soft;
   }
   .link {
-    @apply underline decoration-ink-faint underline-offset-4 hover:decoration-ink;
+    @apply font-bold text-primary hover:underline underline-offset-4;
   }
+
+  /* Surfaces */
   .sheet {
-    @apply rounded-2xl bg-white ring-1 ring-line;
+    @apply rounded-3xl border border-line bg-white;
   }
+  .card {
+    @apply rounded-[18px] border border-line bg-white;
+  }
+  a.card {
+    @apply transition-colors hover:border-line-strong;
+  }
+
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-0.5 text-[0.82rem] font-bold text-ink-soft;
+  }
+  .pill-primary {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-[0.82rem] font-extrabold text-primary;
+  }
+
   .toggle {
-    @apply inline-flex items-center rounded-full px-3.5 py-1.5 text-[0.95rem] font-medium ring-1 ring-line bg-white text-ink-soft hover:text-ink;
+    @apply inline-flex min-h-10 items-center gap-2 rounded-full border border-line bg-white px-4 text-[0.95rem] font-bold text-ink transition-colors hover:border-line-strong;
   }
-  .toggle[aria-pressed="true"] {
-    @apply bg-ink text-white ring-ink;
+  .toggle[aria-pressed="true"],
+  .toggle:has(:checked) {
+    @apply border-primary bg-primary text-on-primary;
   }
+
   .time {
     font-variant-numeric: lining-nums tabular-nums;
   }

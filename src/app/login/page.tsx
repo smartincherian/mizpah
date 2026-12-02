@@ -12,10 +12,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const nextPath = typeof next === "string" ? next : "/";
   if (await getCurrentUser()) redirect(nextPath);
   return (
-    <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="h-display text-5xl">Welcome back</h1>
+    <div className="sheet mx-auto max-w-md space-y-5 p-6 sm:p-8">
+      <h1 className="h-display text-[clamp(32px,5vw,44px)]">Welcome back</h1>
       {error === "google" && (
-        <p role="alert" className="rounded-xl bg-paper p-3 text-[0.95rem]">
+        <p role="alert" className="rounded-2xl border border-[#f0c9ca] bg-[#fdf0f0] px-4 py-3 text-[0.95rem] font-bold text-danger">
           Google sign-in didn&apos;t finish. Try again, or log in with your password.
         </p>
       )}
@@ -23,7 +23,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <LoginForm next={nextPath} />
       <p className="text-ink-soft">
         New here?{" "}
-        <Link className="link font-semibold text-ink" href={`/register?next=${encodeURIComponent(nextPath)}`}>Create an account</Link>
+        <Link className="link" href={`/register?next=${encodeURIComponent(nextPath)}`}>Create an account</Link>
       </p>
     </div>
   );

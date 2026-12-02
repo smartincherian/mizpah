@@ -4,7 +4,7 @@
  */
 export function ShareLinks({ name, url, compact = false }: { name: string; url: string; compact?: boolean }) {
   const text = encodeURIComponent(`${name}\n${url}`);
-  const cls = compact ? "btn-quiet px-3 py-1.5 text-sm" : "btn-quiet";
+  const cls = compact ? "btn-quiet btn-sm" : "btn-quiet";
   return (
     <>
       <a href={`https://wa.me/?text=${text}`} target="_blank" rel="noreferrer" className={cls}>

@@ -54,8 +54,8 @@ export default function ChurchForm({
       <input type="hidden" name="action" value={deleting ? "delete" : "update"} />
 
       {mode === "correct" && (
-        <label className="flex items-start gap-2.5 rounded-xl bg-paper p-3 text-[0.95rem]">
-          <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--season)]" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
+        <label className="flex items-start gap-2.5 rounded-2xl border border-line bg-paper p-3.5 text-[0.95rem]">
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
           <span>This church has closed or is listed twice. Ask a reviewer to remove it.</span>
         </label>
       )}

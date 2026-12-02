@@ -8,6 +8,7 @@ import { getBrowserLocation } from "./geo";
 import {
   DAYS,
   KINDS,
+  KIND_LABEL,
   KIND_TONE,
   RITES,
   RITE_LABEL,
@@ -56,7 +57,36 @@ function minutesUntil(r: Result, s: Schedule) {
   return h2 * 60 + m2 - (h1 * 60 + m1);
 }
 
-export default function NearbyFinder({ locale, site }: { locale: string; site: string }) {
+function inMinutes(n: number) {
+  if (n <= 0) return "now";
+  if (n < 60) return `in ${n} min`;
+  const h = Math.floor(n / 60);
+  const m = n % 60;
+  return `in ${h} hr${m ? ` ${m} min` : ""}`;
+}
+
+/** Split a localized time into its number and AM/PM parts, for the big time badges. */
+function splitTime(t: string): [string, string] {
+  const m = t.match(/^(.*?)\s*([^\d\s:.]+\.?)$/);
+  return m ? [m[1], m[2]] : [t, ""];
+}
+
+const PIN = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
+    <circle cx="12" cy="9.5" r="2.5" />
+  </svg>
+);
+
+export default function NearbyFinder({
+  locale,
+  site,
+  season,
+}: {
+  locale: string;
+  site: string;
+  season: { name: string; note?: string };
+}) {
   const miles = usesMiles(locale);
   const [filters, setFilters] = useState<Filters>({
     origin: null,
@@ -138,198 +168,272 @@ export default function NearbyFinder({ locale, site }: { locale: string; site: s
     };
   });
 
-  return (
-    <div className="space-y-8">
-      <section className="max-w-3xl">
-        {soonest ? (
-          <div>
-            <h1 className="text-lg text-ink-soft">
-              Next {SHORT[soonest.s.kind]} near {originLabel}
-            </h1>
-            <p className="h-display time mt-1 text-6xl sm:text-8xl" style={{ color: "var(--season)" }}>
-              {formatTime(soonest.s.start_time, locale)}
-            </p>
-            <p className="mt-2 text-xl">
-              at{" "}
-              <Link href={`/churches/${soonest.r.id}`} className="font-semibold underline decoration-2 underline-offset-4">
-                {soonest.r.name}
-              </Link>
-              , {away(soonest.r.distance_km)}
-            </p>
-          </div>
-        ) : (
-          <h1 className="h-display text-5xl sm:text-7xl">Where&apos;s the next {SHORT[kind]}?</h1>
-        )}
-      </section>
+  const nextBadge = soonest ? splitTime(formatTime(soonest.s.start_time, locale)) : null;
+  const list = results ?? [];
 
-      <section className="max-w-xl space-y-4" aria-label="Search">
-        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line" role="group" aria-label="What are you looking for">
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3.5">
+        <p className="pill self-start bg-white">
+          <span className="h-2 w-2 rounded-full bg-season" aria-hidden="true" />
+          {season.name}
+          {season.note ? <span className="font-medium">· {season.note}</span> : null}
+        </p>
+        <h1 className="h-display text-[clamp(34px,5vw,56px)]">Where can I pray today?</h1>
+        <p className="max-w-[620px] text-ink-soft">
+          Mass, Confession and Adoration times near you, shared and kept up to date by the people who go there.
+        </p>
+
+        <div className="mt-1 flex flex-wrap items-start gap-2.5" role="search">
+          <button
+            type="button"
+            onClick={locate}
+            className="flex h-[52px] flex-none items-center gap-2 rounded-2xl border border-line bg-white px-4 font-bold text-ink hover:border-line-strong"
+          >
+            <span className="text-primary">{PIN}</span>
+            {loading && !results ? "Finding you…" : originLabel ? (originLabel === "you" ? "Near you" : originLabel) : "Use my location"}
+          </button>
+          <div className="min-w-[260px] flex-1">
+            <PlaceSearch
+              placeholder="Town, area or address"
+              onSelect={(h) => {
+                setOriginLabel(h.label.split(",")[0]);
+                search({ ...filters, origin: [h.lat, h.lng] });
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="What are you looking for">
           {KINDS.map((k) => (
             <button
               key={k}
+              type="button"
               aria-pressed={kind === k}
               onClick={() => search({ ...filters, kind: k })}
-              className="rounded-xl px-2 py-2.5 font-semibold text-ink-soft transition-colors aria-pressed:bg-ink aria-pressed:text-white"
+              className="toggle"
             >
+              <span className={`h-2 w-2 rounded-full ${kind === k ? "bg-white" : KIND_TONE[k].dot}`} aria-hidden="true" />
               {SHORT[k]}
             </button>
           ))}
+          <details className="group relative">
+            <summary className="toggle cursor-pointer list-none text-ink-soft [&::-webkit-details-marker]:hidden">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 6h16M7 12h10M10 18h4" />
+              </svg>
+              More options
+            </summary>
+            <div className="card absolute left-0 z-20 mt-2 grid w-[min(92vw,560px)] gap-3 p-4 shadow-[0_8px_30px_rgba(15,30,61,0.12)] sm:grid-cols-3">
+              <label className="space-y-1">
+                <span className="label block">When</span>
+                <select value={day} onChange={(e) => search({ ...filters, day: e.target.value })} className="input w-full">
+                  <option value="today">Today</option>
+                  <option value="">Any day</option>
+                  {DAYS.map((d, i) => (
+                    <option key={d} value={i}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="label block">Within</span>
+                <select
+                  value={radiusKm}
+                  onChange={(e) => search({ ...filters, radiusKm: Number(e.target.value) })}
+                  className="input w-full"
+                >
+                  {(miles
+                    ? MI_STEPS.map((m) => [m * 1.609344, `${m} mi`] as const)
+                    : KM_STEPS.map((k) => [k, `${k} km`] as const)
+                  ).map(([v, label]) => (
+                    <option key={label} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="label block">Rite</span>
+                <select
+                  value={rite}
+                  onChange={(e) => search({ ...filters, rite: e.target.value as Rite | "" })}
+                  className="input w-full"
+                >
+                  <option value="">Any rite</option>
+                  {RITES.map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </details>
         </div>
 
-        <button onClick={locate} className="btn w-full py-4 text-lg">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-          </svg>
-          {loading && !results ? "Finding you…" : `Find ${SHORT[kind]} near me`}
-        </button>
-
-        <PlaceSearch
-          placeholder="or type a town or address"
-          onSelect={(h) => {
-            setOriginLabel(h.label.split(",")[0]);
-            search({ ...filters, origin: [h.lat, h.lng] });
-          }}
-        />
-
-        <details className="group text-[0.95rem]">
-          <summary className="cursor-pointer list-none text-ink-soft hover:text-ink">
-            <span className="link">More options</span>
-          </summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <label className="space-y-1">
-              <span className="label block">When</span>
-              <select value={day} onChange={(e) => search({ ...filters, day: e.target.value })} className="input w-full py-1.5">
-                <option value="today">Today</option>
-                <option value="">Any day</option>
-                {DAYS.map((d, i) => (
-                  <option key={d} value={i}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="label block">Within</span>
-              <select
-                value={radiusKm}
-                onChange={(e) => search({ ...filters, radiusKm: Number(e.target.value) })}
-                className="input w-full py-1.5"
-              >
-                {(miles
-                  ? MI_STEPS.map((m) => [m * 1.609344, `${m} mi`] as const)
-                  : KM_STEPS.map((k) => [k, `${k} km`] as const)
-                ).map(([v, label]) => (
-                  <option key={label} value={v}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="label block">Rite</span>
-              <select
-                value={rite}
-                onChange={(e) => search({ ...filters, rite: e.target.value as Rite | "" })}
-                className="input w-full py-1.5"
-              >
-                <option value="">Any rite</option>
-                {RITES.map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </details>
-
         {error ? (
-          <p role="alert" className="font-medium text-[#A4161A]">
+          <p role="alert" className="font-bold text-danger">
             {error}
           </p>
         ) : null}
       </section>
 
       {origin ? (
-        <section className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" aria-live="polite">
-          <div className="order-2 lg:order-1">
-            <h2 className="h-section border-b border-line pb-3">
+        <section className="flex flex-wrap items-start gap-5" aria-live="polite">
+          <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-3">
+            {soonest && nextBadge ? (
+              <section aria-label="Next near you" className="flex flex-col gap-3.5 rounded-3xl bg-primary p-5 text-on-primary">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="eyebrow">Next near {originLabel === "you" ? "you" : originLabel}</p>
+                    <p className="mt-1.5 font-display text-[1.65rem] leading-tight font-extrabold">
+                      {KIND_LABEL[soonest.s.kind]} {inMinutes(minutesUntil(soonest.r, soonest.s))}
+                    </p>
+                    <p className="mt-1.5 text-[1.05rem] font-bold">{soonest.r.name}</p>
+                    <p className="text-[0.95rem]">
+                      {[
+                        formatDistance(soonest.r.distance_km, locale),
+                        soonest.s.language,
+                        RITE_LABEL[(soonest.s.rite || soonest.r.rite) as Rite],
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <div className="time min-w-[70px] flex-none rounded-2xl bg-white/15 px-3 py-2.5 text-center">
+                    <div className="text-2xl leading-none font-extrabold">{nextBadge[0]}</div>
+                    {nextBadge[1] ? <div className="mt-0.5 text-[0.8rem] font-bold">{nextBadge[1]}</div> : null}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${soonest.r.lat},${soonest.r.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex h-[46px] flex-[1_1_140px] items-center justify-center gap-2 rounded-full bg-white font-extrabold text-ink hover:bg-primary-soft"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 11l18-8-8 18-2-8z" />
+                    </svg>
+                    Directions
+                  </a>
+                  <Link
+                    href={`/churches/${soonest.r.id}`}
+                    className="flex h-[46px] flex-[1_1_140px] items-center justify-center rounded-full border-[1.5px] border-white/70 font-extrabold text-on-primary hover:bg-white/10"
+                  >
+                    All timings
+                  </Link>
+                </div>
+              </section>
+            ) : null}
+
+            <h2 className="h-section mt-2">
               {loading
                 ? "Looking…"
-                : results?.length
-                  ? `${results.length} ${results.length === 1 ? "church" : "churches"} with ${SHORT[kind]}${isToday ? " today" : ""}`
+                : list.length
+                  ? `${list.length} ${list.length === 1 ? "church" : "churches"} with ${SHORT[kind]}${isToday ? " today" : ""}`
                   : "Nothing found yet"}
             </h2>
 
-            {results?.length === 0 && !loading ? (
-              <p className="py-6 text-ink-soft">
+            {list.length === 0 && !loading ? (
+              <p className="card p-5 text-ink-soft">
                 No church nearby has {SHORT[kind]} listed{isToday ? " for today" : ""}. Try{" "}
-                <span className="font-semibold">More options</span> for a wider distance or another day, or{" "}
-                <Link href="/churches/new" className="link font-semibold text-ink">
+                <span className="font-bold text-ink">More options</span> for a wider distance or another day, or{" "}
+                <Link href="/churches/new" className="link">
                   add a church
                 </Link>
                 .
               </p>
             ) : null}
 
-            <ul className="divide-y divide-line">
-              {results?.map((r) => {
-                const next = isToday ? nextToday(r) : undefined;
-                return (
-                  <li key={r.id} className="py-5">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <Link href={`/churches/${r.id}`} className="font-display text-xl font-bold leading-snug hover:underline">
-                          {r.name}
-                        </Link>
-                        <p className="truncate text-[0.95rem] text-ink-soft">{r.address}</p>
-                        {r.rite !== "latin" ? <p className="text-sm text-ink-soft">{RITE_LABEL[r.rite]}</p> : null}
-                      </div>
-                      <p className="time shrink-0 font-semibold">{formatDistance(r.distance_km, locale)}</p>
-                    </div>
+            {list.map((r) => {
+              const next = isToday ? nextToday(r) : undefined;
+              const badge = next ? splitTime(formatTime(next.start_time, locale)) : null;
+              const tone = KIND_TONE[kind];
+              return (
+                <Link key={r.id} href={`/churches/${r.id}`} className="card flex items-center gap-3.5 p-3 text-ink">
+                  <span
+                    className={`time flex w-[66px] flex-none flex-col items-center rounded-[14px] py-2.5 text-center ${
+                      badge ? `${tone.wash} ${tone.text}` : "bg-paper text-ink-soft"
+                    }`}
+                  >
+                    {badge ? (
+                      <>
+                        <span className="text-xl leading-none font-extrabold">{badge[0]}</span>
+                        {badge[1] ? <span className="mt-0.5 text-xs font-extrabold">{badge[1]}</span> : null}
+                      </>
+                    ) : (
+                      <span className="px-1 text-sm leading-tight font-extrabold">{formatDistance(r.distance_km, locale)}</span>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {next ? (
+                      <span className={`eyebrow block ${tone.text}`}>
+                        {KIND_LABEL[next.kind]} {inMinutes(minutesUntil(r, next))}
+                      </span>
+                    ) : null}
+                    <span className="block truncate text-[1.05rem] font-bold">{r.name}</span>
+                    <span className="block truncate text-sm text-ink-soft">
+                      {[formatDistance(r.distance_km, locale), r.address, r.rite !== "latin" ? RITE_LABEL[r.rite] : ""]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                     {r.schedules.length > 0 ? (
-                      <ul className="mt-3 flex flex-wrap gap-1.5">
-                        {r.schedules.slice(0, 14).map((s) => {
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        {r.schedules.slice(0, 10).map((s) => {
                           const past = isToday && s.start_time < r.local_time;
                           return (
-                            <li
+                            <span
                               key={s.id}
-                              className={`time rounded-lg px-2.5 py-1 text-[0.95rem] ${KIND_TONE[s.kind].wash} ${KIND_TONE[s.kind].text} ${
+                              className={`time rounded-lg px-2 py-0.5 text-sm font-bold ${KIND_TONE[s.kind].wash} ${KIND_TONE[s.kind].text} ${
                                 past ? "opacity-45" : ""
-                              } ${next?.id === s.id ? "font-bold ring-2 ring-season" : ""}`}
+                              } ${next?.id === s.id ? "ring-2 ring-current" : ""}`}
                               title={past ? "Already started" : undefined}
                             >
                               {day === "" ? <span className="mr-1 font-medium">{DAYS[s.day_of_week].slice(0, 3)}</span> : null}
                               {formatTime(s.start_time, locale)}
-                              {s.language ? <span className="ml-1 opacity-75">{s.language}</span> : null}
-                            </li>
+                              {s.language ? <span className="ml-1 font-medium opacity-80">{s.language}</span> : null}
+                            </span>
                           );
                         })}
-                      </ul>
+                      </span>
                     ) : null}
-                  </li>
-                );
-              })}
-            </ul>
+                  </span>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-ink-faint)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none">
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
+                </Link>
+              );
+            })}
           </div>
 
-          <div className="order-1 lg:order-2">
-            <div className="lg:sticky lg:top-6">
-              <Map
-                center={origin}
-                zoom={radiusKm <= 5 ? 14 : radiusKm <= 25 ? 12 : 10}
-                me={origin}
-                className="h-80 lg:h-[34rem]"
-                points={points}
-                fit={points.length > 0}
-                shareBase={site}
-              />
-              {points.length > 0 ? <p className="hint mt-2">Tap a church on the map for its distance and times.</p> : null}
-            </div>
+          <div className="min-w-0 flex-[1.6_1_420px] lg:sticky lg:top-6">
+            <Map
+              center={origin}
+              zoom={radiusKm <= 5 ? 14 : radiusKm <= 25 ? 12 : 10}
+              me={origin}
+              className="h-80 lg:h-[36rem]"
+              points={points}
+              fit={points.length > 0}
+              shareBase={site}
+            />
+            {points.length > 0 ? <p className="hint mt-2">Tap a church on the map for its distance and times.</p> : null}
           </div>
         </section>
-      ) : null}
+      ) : (
+        <section className="sheet flex flex-wrap items-center gap-4 p-5">
+          <span className="flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-primary-soft text-primary">{PIN}</span>
+          <p className="min-w-[220px] flex-1 text-ink-soft">
+            <span className="block font-bold text-ink">See what&apos;s on near you</span>
+            Use your location or search a town to see the next {SHORT[kind]} and every church around you on a map.
+          </p>
+          <button type="button" onClick={locate} className="btn">
+            {loading ? "Finding you…" : `Find ${SHORT[kind]} near me`}
+          </button>
+        </section>
+      )}
     </div>
   );
 }

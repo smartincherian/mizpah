@@ -23,9 +23,9 @@ function CommonFields({ initial, churchRite }: { initial?: Partial<ScheduleInit>
         <legend className="label mb-2">What is it?</legend>
         <div className="flex flex-wrap gap-2">
           {KINDS.map((k) => (
-            <label key={k} className="toggle cursor-pointer has-[:checked]:bg-ink has-[:checked]:text-white has-[:checked]:ring-ink">
+            <label key={k} className="toggle group cursor-pointer">
               <input type="radio" name="kind" value={k} defaultChecked={(initial?.kind ?? "mass") === k} className="sr-only" />
-              <span className={`mr-2 inline-block h-2 w-2 rounded-full ${KIND_TONE[k].dot}`} aria-hidden="true" />
+              <span className={`inline-block h-2 w-2 rounded-full ${KIND_TONE[k].dot} group-has-[:checked]:bg-white`} aria-hidden="true" />
               {KIND_LABEL[k]}
             </label>
           ))}
@@ -86,13 +86,13 @@ export function AddScheduleForm({ churchId, churchRite }: { churchId: number; ch
           ))}
         </div>
         <div className="mt-2 flex gap-4 text-sm">
-          <button type="button" className="link text-ink-soft" onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])}>
+          <button type="button" className="link" onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])}>
             Every day
           </button>
-          <button type="button" className="link text-ink-soft" onClick={() => setDays([1, 2, 3, 4, 5])}>
+          <button type="button" className="link" onClick={() => setDays([1, 2, 3, 4, 5])}>
             Weekdays
           </button>
-          <button type="button" className="link text-ink-soft" onClick={() => setDays([])}>
+          <button type="button" className="link" onClick={() => setDays([])}>
             Clear
           </button>
         </div>
@@ -112,8 +112,8 @@ export function CorrectScheduleForm({ schedule, churchRite }: { schedule: Schedu
     <form action={action} className="space-y-5">
       <input type="hidden" name="schedule_id" value={schedule.id} />
       <input type="hidden" name="action" value={deleting ? "delete" : "update"} />
-      <label className="flex items-start gap-2.5 rounded-xl bg-paper p-3 text-[0.95rem]">
-        <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--season)]" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
+      <label className="flex items-start gap-2.5 rounded-2xl border border-line bg-paper p-3.5 text-[0.95rem]">
+        <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
         <span>This no longer happens. Ask a reviewer to remove it.</span>
       </label>
       {!deleting && (

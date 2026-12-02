@@ -39,11 +39,11 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   ].filter(Boolean);
 
   return (
-    <div className="max-w-3xl space-y-10">
-      <header className="space-y-3">
+    <div className="max-w-3xl space-y-8">
+      <header className="sheet space-y-3 p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="h-display text-5xl sm:text-6xl">{profile.name}</h1>
+            <h1 className="h-display text-[clamp(32px,5vw,52px)]">{profile.name}</h1>
             <p className="mt-1 text-ink-soft">
               @{profile.username}
               {profile.parish && <>, parishioner at {profile.parish}</>}
@@ -53,7 +53,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
         </div>
         {profile.bio && <p className="max-w-prose whitespace-pre-line">{profile.bio}</p>}
         <p className="text-lg">
-          <span className="time font-display text-3xl font-extrabold" style={{ color: "var(--season)" }}>{stats.points}</span>{" "}
+          <span className="time font-display text-3xl font-extrabold" style={{ color: "var(--color-primary)" }}>{stats.points}</span>{" "}
           points
           {parts.length > 0 ? <> from {parts.join(", ").replace(/, ([^,]*)$/, " and $1")}.</> : "."}{" "}
           <span className="text-ink-soft">Joined {date(profile.created_at, { month: "long", year: "numeric" })}.</span>
@@ -63,20 +63,20 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
       <section className="space-y-3">
         <h2 className="h-section">Contributions</h2>
         {contributions.length === 0 ? (
-          <p className="text-ink-soft">
+          <p className="card p-5 text-ink-soft">
             {isMe ? (
-              <>Nothing yet. <Link href="/churches/new" className="link text-ink">Add your parish</Link> to get started.</>
+              <>Nothing yet. <Link href="/churches/new" className="link">Add your parish</Link> to get started.</>
             ) : (
               "Nothing yet."
             )}
           </p>
         ) : (
-          <ul className="divide-y divide-line border-y border-line">
+          <ul className="flex flex-col gap-2">
             {contributions.map((c) => (
-              <li key={c.id} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-3 py-3">
-                <span className="text-sm text-ink-soft">{KIND_WORD[c.kind]}</span>
+              <li key={c.id} className="card grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-4 py-3">
+                <span className="eyebrow text-primary">{KIND_WORD[c.kind]}</span>
                 <span>
-                  {c.church_id ? <Link href={`/churches/${c.church_id}`} className="hover:underline">{c.description}</Link> : c.description}
+                  {c.church_id ? <Link href={`/churches/${c.church_id}`} className="font-bold hover:underline">{c.description}</Link> : c.description}
                 </span>
                 <span className="time text-right text-sm text-ink-soft">
                   +{c.points}
@@ -93,11 +93,11 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           <h2 className="h-section">Your corrections</h2>
           <p className="hint">Only you can see this list.</p>
           {myCorrections.length === 0 ? (
-            <p className="text-ink-soft">You haven&apos;t suggested any corrections yet.</p>
+            <p className="card p-5 text-ink-soft">You haven&apos;t suggested any corrections yet.</p>
           ) : (
-            <ul className="divide-y divide-line border-y border-line">
+            <ul className="flex flex-col gap-2">
               {myCorrections.map((c) => (
-                <li key={c.id} className="flex items-baseline justify-between gap-4 py-3">
+                <li key={c.id} className="card flex items-baseline justify-between gap-4 px-4 py-3">
                   <span>
                     {c.action === "delete" ? "Remove" : "Change"} a {c.target_type === "church" ? "church" : "time"}:{" "}
                     <span className="text-ink-soft">{c.reason}</span>
@@ -105,7 +105,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                   </span>
                   <span
                     className="shrink-0 text-sm font-semibold"
-                    style={{ color: c.status === "approved" ? "var(--season)" : c.status === "rejected" ? "#A4161A" : undefined }}
+                    style={{ color: c.status === "approved" ? "var(--color-live)" : c.status === "rejected" ? "var(--color-danger)" : undefined }}
                   >
                     {c.status === "pending" ? "Waiting for review" : c.status === "approved" ? "Approved" : "Not approved"}
                   </span>

@@ -14,8 +14,8 @@ export function SubmitButton({ children, className = "btn" }: { children: React.
 
 export function FormMessage({ state }: { state: FormState }) {
   if (!state) return null;
-  if (state.error) return <p role="alert" className="rounded-xl border-l-4 border-[#A4161A] bg-white p-3 text-[0.95rem] text-ink">{state.error}</p>;
+  if (state.error) return <p role="alert" className="rounded-2xl border border-[#f0c9ca] bg-[#fdf0f0] px-4 py-3 text-[0.95rem] font-bold text-danger">{state.error}</p>;
   if (state.ok)
-    return <p role="status" className="rounded-xl border-l-4 border-season bg-white p-3 text-[0.95rem] text-ink">{state.ok}</p>;
+    return <p role="status" className="rounded-2xl bg-live-soft px-4 py-3 text-[0.95rem] font-bold text-live">{state.ok}</p>;
   return null;
 }

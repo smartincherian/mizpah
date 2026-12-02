@@ -24,22 +24,26 @@ export default async function DiocesePage({ params }: PageProps<"/dioceses/[name
   return (
     <div className="space-y-8">
       <div className="space-y-2">
-        <Link href="/dioceses" className="link text-ink-soft">All dioceses</Link>
-        <h1 className="h-display text-4xl sm:text-6xl">{title}</h1>
+        <nav aria-label="Breadcrumb" className="text-sm text-ink-soft">
+          <Link href="/dioceses" className="font-bold text-primary hover:underline">Dioceses</Link> / {title}
+        </nav>
+        <h1 className="h-display text-[clamp(30px,4.5vw,52px)]">{title}</h1>
         <p className="text-ink-soft">
           {churches.length} {churches.length === 1 ? "church" : "churches"} listed. Tap one on the map or in the list.
         </p>
       </div>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <ul className="order-2 divide-y divide-line border-y border-line lg:order-1">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <ul className="order-2 flex flex-col gap-2.5 lg:order-1">
           {churches.map((c) => (
-            <li key={c.id} className="py-3.5">
-              <Link href={`/churches/${c.id}`} className="font-display text-xl font-bold hover:underline">{c.name}</Link>
-              <p className="text-ink-soft">{c.address}</p>
+            <li key={c.id}>
+              <Link href={`/churches/${c.id}`} className="card block px-4 py-3.5 text-ink">
+                <span className="block font-display text-xl font-bold">{c.name}</span>
+                <span className="block text-[0.95rem] text-ink-soft">{c.address}</span>
+              </Link>
             </li>
           ))}
         </ul>
-        <div className="order-1 lg:order-2">
+        <div className="order-1 lg:sticky lg:top-6 lg:order-2 lg:self-start">
           <Map
             center={center}
             zoom={12}

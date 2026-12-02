@@ -33,9 +33,9 @@ export default async function AdminPage() {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <h1 className="h-display text-5xl">Review corrections</h1>
-      {pending.length === 0 && <p className="text-ink-soft">Nothing to review. You&apos;re all caught up.</p>}
-      <ul className="space-y-5">
+      <h1 className="h-display text-[clamp(34px,5vw,48px)]">Review corrections</h1>
+      {pending.length === 0 && <p className="card p-5 text-ink-soft">Nothing to review. You&apos;re all caught up.</p>}
+      <ul className="space-y-4">
         {pending.map((c) => {
           const { target, church } = c;
           const proposed = JSON.parse(c.proposed) as Record<string, unknown>;
@@ -47,16 +47,16 @@ export default async function AdminPage() {
                   {church && (
                     <>
                       {" at "}
-                      <Link href={`/churches/${church.id}`} className="underline" target="_blank">{church.name}</Link>
+                      <Link href={`/churches/${church.id}`} className="text-primary hover:underline" target="_blank">{church.name}</Link>
                     </>
                   )}
                 </h2>
                 <span className="text-sm text-ink-soft">
-                  by <Link href={`/u/${c.submitter}`} className="underline">@{c.submitter}</Link>, {new Date(c.created_at).toLocaleString()}
+                  by <Link href={`/u/${c.submitter}`} className="font-bold text-primary hover:underline">@{c.submitter}</Link>, {new Date(c.created_at).toLocaleString()}
                 </span>
               </div>
-              {!target && <p className="font-medium text-[#A4161A]">This item no longer exists. Reject the correction.</p>}
-              <blockquote className="border-l-4 border-line pl-3 text-ink-soft">{c.reason}</blockquote>
+              {!target && <p className="font-bold text-danger">This item no longer exists. Reject the correction.</p>}
+              <blockquote className="rounded-2xl bg-paper px-4 py-3 text-ink-soft">{c.reason}</blockquote>
               {c.action === "update" && target && (
                 <table className="w-full text-[0.95rem]">
                   <thead>

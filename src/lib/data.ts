@@ -231,3 +231,24 @@ export async function countPendingCorrections() {
 export async function getUsernameById(id: number) {
   return db.one<{ username: string; name: string }>("SELECT username, name FROM users WHERE id = $1", [id]);
 }
+
+/** Latest contributions across everyone, for the home page's community feed. */
+export function getRecentContributions(limit = 6) {
+  return db.all<{
+    id: number;
+    kind: string;
+    church_id: number | null;
+    church_name: string | null;
+    description: string;
+    created_at: string;
+    username: string;
+    name: string;
+  }>(
+    `SELECT c.id, c.kind, c.church_id, ch.name AS church_name, c.description, c.created_at, u.username, u.name
+     FROM contributions c
+     JOIN users u ON u.id = c.user_id
+     LEFT JOIN churches ch ON ch.id = c.church_id
+     ORDER BY c.created_at DESC, c.id DESC LIMIT $1`,
+    [limit],
+  );
+}

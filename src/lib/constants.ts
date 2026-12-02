@@ -11,10 +11,10 @@ export const KIND_LABEL: Record<Kind, string> = {
 export const KIND_TONE: Record<Kind, { text: string; wash: string; dot: string }> = {
   mass: { text: "text-mass", wash: "bg-mass-wash", dot: "bg-mass" },
   confession: { text: "text-confession", wash: "bg-confession-wash", dot: "bg-confession" },
-  adoration: { text: "text-adoration", wash: "bg-adoration-wash", dot: "bg-adoration" },
+  adoration: { text: "text-adoration", wash: "bg-adoration-wash", dot: "bg-adoration-dot" },
 };
 
-export const KIND_HEX: Record<Kind, string> = { mass: "#2b4c9b", confession: "#5b2a86", adoration: "#b8862b" };
+export const KIND_HEX: Record<Kind, string> = { mass: "#2563eb", confession: "#6a3d9a", adoration: "#c4922f" };
 
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

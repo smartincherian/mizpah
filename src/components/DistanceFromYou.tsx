@@ -26,13 +26,13 @@ export default function DistanceFromYou({ lat, lng, locale }: { lat: number; lng
     };
   }, [lat, lng]);
 
-  if (km !== null) return <p className="time font-semibold">{formatDistance(km, locale)} from you</p>;
+  if (km !== null) return <p className="time font-bold text-ink">{formatDistance(km, locale)} from you</p>;
 
   return (
     <p>
       <button
         type="button"
-        className="link text-ink-soft hover:text-ink"
+        className="link"
         onClick={async () => {
           setMsg("");
           try {
