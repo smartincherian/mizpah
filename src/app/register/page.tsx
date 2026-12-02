@@ -1,0 +1,29 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { RegisterForm } from "@/components/AuthForms";
+import { GoogleButton } from "@/components/GoogleButton";
+import { getCurrentUser } from "@/lib/auth";
+import { googleEnabled } from "@/lib/google";
+
+export const metadata = { title: "Create an account" };
+
+export default async function RegisterPage({ searchParams }: PageProps<"/register">) {
+  const { next } = await searchParams;
+  const nextPath = typeof next === "string" ? next : "/";
+  if (await getCurrentUser()) redirect(nextPath);
+  return (
+    <div className="mx-auto max-w-sm space-y-6">
+      <h1 className="h-display text-5xl">Join in</h1>
+      <p className="text-ink-soft">
+        With an account you can add churches and times, suggest corrections, and see everything you&apos;ve contributed on
+        your profile.
+      </p>
+      {googleEnabled() && <GoogleButton next={nextPath} />}
+      <RegisterForm next={nextPath} />
+      <p className="text-ink-soft">
+        Already have an account?{" "}
+        <Link className="link font-semibold text-ink" href={`/login?next=${encodeURIComponent(nextPath)}`}>Log in</Link>
+      </p>
+    </div>
+  );
+}

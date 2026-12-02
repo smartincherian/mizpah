@@ -1,0 +1,375 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { db, tx, type Db } from "./db";
+import {
+  createSession,
+  destroySession,
+  hashPassword,
+  requireAdmin,
+  requireUser,
+  verifyPassword,
+} from "./auth";
+import { KINDS, KIND_LABEL, DAYS, POINTS, isRite, type Kind, type Rite } from "./constants";
+import { timezoneFor } from "./tz";
+import { getChurch, getSchedule } from "./data";
+
+export type FormState = { error?: string; ok?: string } | undefined;
+
+// ---------- helpers ----------
+
+function str(fd: FormData, key: string, max = 300): string {
+  const v = fd.get(key);
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+function safeNext(next: string): string {
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
+}
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+type ChurchFields = {
+  name: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  phone: string;
+  website: string;
+  rite: Rite;
+  diocese: string;
+};
+
+function parseChurch(fd: FormData): ChurchFields | string {
+  const name = str(fd, "name", 150);
+  const address = str(fd, "address", 300);
+  const city = str(fd, "city", 100);
+  const phone = str(fd, "phone", 40);
+  let website = str(fd, "website", 300);
+  const lat = Number(fd.get("lat"));
+  const lng = Number(fd.get("lng"));
+  const rite = str(fd, "rite") || "latin";
+  const diocese = str(fd, "diocese", 120).replace(/\s+/g, " ");
+  if (!name) return "Church name is required.";
+  if (!isRite(rite)) return "Choose the church's rite.";
+  if (!address) return "Address is required.";
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0))
+    return "Pick the church location on the map.";
+  if (website && !/^https?:\/\//i.test(website)) website = `https://${website}`;
+  return { name, address, city, lat, lng, phone, website, rite, diocese };
+}
+
+type ScheduleFields = {
+  kind: Kind;
+  start_time: string;
+  end_time: string;
+  language: string;
+  notes: string;
+  rite: Rite | "";
+};
+
+function parseScheduleCommon(fd: FormData): ScheduleFields | string {
+  const kind = str(fd, "kind") as Kind;
+  const start_time = str(fd, "start_time", 5);
+  const end_time = str(fd, "end_time", 5);
+  if (!KINDS.includes(kind)) return "Choose Mass, Confession or Adoration.";
+  if (!TIME_RE.test(start_time)) return "Start time is required.";
+  if (end_time && !TIME_RE.test(end_time)) return "End time is invalid.";
+  if (end_time && end_time <= start_time) return "End time must be after start time.";
+  const rite = str(fd, "rite");
+  if (rite && !isRite(rite)) return "Unknown rite.";
+  return { kind, start_time, end_time, language: str(fd, "language", 60), notes: str(fd, "notes", 300), rite: rite as Rite | "" };
+}
+
+async function addContribution(
+  t: Db,
+  userId: number,
+  kind: keyof typeof POINTS,
+  churchId: number | null,
+  description: string,
+  points: number = POINTS[kind],
+) {
+  await t.run("INSERT INTO contributions (user_id, kind, church_id, description, points) VALUES ($1, $2, $3, $4, $5)", [
+    userId,
+    kind,
+    churchId,
+    description,
+    points,
+  ]);
+}
+
+// ---------- auth ----------
+
+export async function register(_: FormState, fd: FormData): Promise<FormState> {
+  const name = str(fd, "name", 80);
+  const username = str(fd, "username", 30).toLowerCase();
+  const email = str(fd, "email", 200).toLowerCase();
+  const password = typeof fd.get("password") === "string" ? (fd.get("password") as string) : "";
+  if (!name) return { error: "Please enter your name." };
+  if (!/^[a-z0-9_]{3,30}$/.test(username))
+    return { error: "Username must be 3–30 characters: letters, numbers or underscore." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Please enter a valid email." };
+  if (password.length < 8) return { error: "Password must be at least 8 characters." };
+
+  let userId: number;
+  try {
+    // The very first account becomes the admin.
+    const row = await db.one<{ id: number }>(
+      `INSERT INTO users (username, email, name, password_hash, is_admin)
+       VALUES ($1, $2, $3, $4, NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
+      [username, email, name, hashPassword(password)],
+    );
+    userId = row!.id;
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return { error: "That username or email is already registered." };
+    throw e;
+  }
+  await createSession(userId);
+  redirect(safeNext(str(fd, "next")));
+}
+
+export async function login(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, "identifier", 200).toLowerCase();
+  const password = typeof fd.get("password") === "string" ? (fd.get("password") as string) : "";
+  const user = await db.one<{ id: number; password_hash: string }>(
+    "SELECT id, password_hash FROM users WHERE email = $1 OR username = $1",
+    [id],
+  );
+  if (!user || !verifyPassword(password, user.password_hash))
+    return { error: "Incorrect username/email or password." };
+  await createSession(user.id);
+  redirect(safeNext(str(fd, "next")));
+}
+
+export async function logout() {
+  await destroySession();
+  redirect("/");
+}
+
+export async function updateProfile(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser("/me");
+  const name = str(fd, "name", 80);
+  if (!name) return { error: "Name is required." };
+  await db.run("UPDATE users SET name = $1, bio = $2, parish = $3 WHERE id = $4", [
+    name,
+    str(fd, "bio", 500),
+    str(fd, "parish", 150),
+    user.id,
+  ]);
+  revalidatePath(`/u/${user.username}`);
+  redirect(`/u/${user.username}`);
+}
+
+// ---------- churches & schedules ----------
+
+export async function createChurch(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser("/churches/new");
+  const c = parseChurch(fd);
+  if (typeof c === "string") return { error: c };
+  const id = await tx(async (t) => {
+    const row = await t.one<{ id: number }>(
+      `INSERT INTO churches (name, address, city, lat, lng, phone, website, rite, diocese, timezone, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [c.name, c.address, c.city, c.lat, c.lng, c.phone, c.website, c.rite, c.diocese, timezoneFor(c.lat, c.lng), user.id],
+    );
+    await addContribution(t, user.id, "church_added", row!.id, `Added ${c.name}`);
+    return row!.id;
+  });
+  redirect(`/churches/${id}`);
+}
+
+export async function addSchedules(_: FormState, fd: FormData): Promise<FormState> {
+  const churchId = Number(fd.get("church_id"));
+  const user = await requireUser(`/churches/${churchId}`);
+  const church = await getChurch(churchId);
+  if (!church) return { error: "Church not found." };
+  const s = parseScheduleCommon(fd);
+  if (typeof s === "string") return { error: s };
+  const days = [
+    ...new Set(
+      fd
+        .getAll("days")
+        .map(Number)
+        .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
+    ),
+  ].sort();
+  if (days.length === 0) return { error: "Select at least one day." };
+
+  const added = await tx(async (t) => {
+    let n = 0;
+    for (const d of days) {
+      const dup = await t.one(
+        "SELECT 1 FROM schedules WHERE church_id = $1 AND kind = $2 AND day_of_week = $3 AND start_time = $4",
+        [churchId, s.kind, d, s.start_time],
+      );
+      if (dup) continue;
+      await t.run(
+        `INSERT INTO schedules (church_id, kind, day_of_week, start_time, end_time, language, notes, rite, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [churchId, s.kind, d, s.start_time, s.end_time, s.language, s.notes, s.rite, user.id],
+      );
+      n++;
+    }
+    if (n > 0) {
+      const dayText = days.length === 7 ? "daily" : days.map((d) => DAYS[d].slice(0, 3)).join(", ");
+      // One contribution entry per submission, points scaled by number of times added.
+      await addContribution(
+        t,
+        user.id,
+        "schedule_added",
+        churchId,
+        `Added ${KIND_LABEL[s.kind]} ${s.start_time} (${dayText}) at ${church.name}`,
+        POINTS.schedule_added * n,
+      );
+    }
+    return n;
+  });
+  revalidatePath(`/churches/${churchId}`);
+  if (added === 0) return { error: "Those times are already listed for this church." };
+  return { ok: `Added ${added} ${KIND_LABEL[s.kind]} ${added > 1 ? "times" : "time"}. Thank you!` };
+}
+
+// ---------- corrections ----------
+
+const SENT = { ok: "Thanks! Your correction has been sent for review. You can follow it on your profile." };
+
+export async function submitChurchCorrection(_: FormState, fd: FormData): Promise<FormState> {
+  const churchId = Number(fd.get("church_id"));
+  const user = await requireUser(`/churches/${churchId}/correct`);
+  const church = await getChurch(churchId);
+  if (!church) return { error: "Church not found." };
+  const reason = str(fd, "reason", 500);
+  if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
+
+  if (str(fd, "action") === "delete") {
+    await db.run(
+      "INSERT INTO corrections (target_type, target_id, action, reason, submitted_by) VALUES ('church', $1, 'delete', $2, $3)",
+      [churchId, reason, user.id],
+    );
+  } else {
+    const c = parseChurch(fd);
+    if (typeof c === "string") return { error: c };
+    const changes: Record<string, unknown> = {};
+    for (const k of Object.keys(c) as (keyof ChurchFields)[]) {
+      if (c[k] !== church[k]) changes[k] = c[k];
+    }
+    if (Object.keys(changes).length === 0) return { error: "You haven't changed anything." };
+    await db.run(
+      "INSERT INTO corrections (target_type, target_id, action, proposed, reason, submitted_by) VALUES ('church', $1, 'update', $2, $3, $4)",
+      [churchId, JSON.stringify(changes), reason, user.id],
+    );
+  }
+  return SENT;
+}
+
+export async function submitScheduleCorrection(_: FormState, fd: FormData): Promise<FormState> {
+  const scheduleId = Number(fd.get("schedule_id"));
+  const user = await requireUser(`/schedules/${scheduleId}/correct`);
+  const sch = await getSchedule(scheduleId);
+  if (!sch) return { error: "That time no longer exists." };
+  const reason = str(fd, "reason", 500);
+  if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
+
+  if (str(fd, "action") === "delete") {
+    await db.run(
+      "INSERT INTO corrections (target_type, target_id, action, reason, submitted_by) VALUES ('schedule', $1, 'delete', $2, $3)",
+      [scheduleId, reason, user.id],
+    );
+  } else {
+    const s = parseScheduleCommon(fd);
+    if (typeof s === "string") return { error: s };
+    const day = Number(fd.get("day_of_week"));
+    if (!Number.isInteger(day) || day < 0 || day > 6) return { error: "Choose a day." };
+    const next = { ...s, day_of_week: day };
+    const changes: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(next)) {
+      if (v !== sch[k as keyof typeof sch]) changes[k] = v;
+    }
+    if (Object.keys(changes).length === 0) return { error: "You haven't changed anything." };
+    await db.run(
+      "INSERT INTO corrections (target_type, target_id, action, proposed, reason, submitted_by) VALUES ('schedule', $1, 'update', $2, $3, $4)",
+      [scheduleId, JSON.stringify(changes), reason, user.id],
+    );
+  }
+  return SENT;
+}
+
+const CHURCH_COLS = new Set(["name", "address", "city", "lat", "lng", "phone", "website", "rite", "diocese"]);
+const SCHEDULE_COLS = new Set(["kind", "day_of_week", "start_time", "end_time", "language", "notes", "rite"]);
+
+export async function reviewCorrection(fd: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(fd.get("id"));
+  const decision = str(fd, "decision");
+  const note = str(fd, "note", 500);
+  if (!Number.isInteger(id)) redirect("/admin");
+
+  if (decision === "reject") {
+    await db.run(
+      "UPDATE corrections SET status = 'rejected', reviewed_by = $1, review_note = $2, reviewed_at = now() WHERE id = $3 AND status = 'pending'",
+      [admin.id, note, id],
+    );
+    redirect("/admin");
+  }
+
+  await tx(async (t) => {
+    // Lock the row so two reviewers can't approve the same correction twice.
+    const corr = await t.one<{
+      target_type: string;
+      target_id: number;
+      action: string;
+      proposed: string;
+      submitted_by: number;
+    }>("SELECT * FROM corrections WHERE id = $1 AND status = 'pending' FOR UPDATE", [id]);
+    if (!corr) return;
+
+    const table = corr.target_type === "church" ? "churches" : "schedules";
+    const allowed = corr.target_type === "church" ? CHURCH_COLS : SCHEDULE_COLS;
+    let churchId: number | null = null;
+    let label = "";
+    if (corr.target_type === "church") {
+      const c = await t.one<{ id: number; name: string }>("SELECT id, name FROM churches WHERE id = $1", [corr.target_id]);
+      churchId = c?.id ?? null;
+      label = c?.name ?? "a church";
+    } else {
+      const row = await t.one<{ kind: Kind; church_id: number; name: string }>(
+        "SELECT s.kind, s.church_id, c.name FROM schedules s JOIN churches c ON c.id = s.church_id WHERE s.id = $1",
+        [corr.target_id],
+      );
+      churchId = row?.church_id ?? null;
+      label = row ? `${KIND_LABEL[row.kind]} timing at ${row.name}` : "a timing";
+    }
+
+    if (corr.action === "delete") {
+      await t.run(`DELETE FROM ${table} WHERE id = $1`, [corr.target_id]);
+      if (corr.target_type === "church") churchId = null;
+    } else {
+      const changes = JSON.parse(corr.proposed) as Record<string, string | number>;
+      const keys = Object.keys(changes).filter((k) => allowed.has(k));
+      if (keys.length) {
+        await t.run(
+          `UPDATE ${table} SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(", ")}, updated_at = now() WHERE id = $${keys.length + 1}`,
+          [...keys.map((k) => changes[k]), corr.target_id],
+        );
+        if (corr.target_type === "church" && (keys.includes("lat") || keys.includes("lng"))) {
+          const moved = await t.one<{ lat: number; lng: number }>("SELECT lat, lng FROM churches WHERE id = $1", [corr.target_id]);
+          if (moved) await t.run("UPDATE churches SET timezone = $1 WHERE id = $2", [timezoneFor(moved.lat, moved.lng), corr.target_id]);
+        }
+      }
+    }
+    await t.run(
+      "UPDATE corrections SET status = 'approved', reviewed_by = $1, review_note = $2, reviewed_at = now() WHERE id = $3",
+      [admin.id, note, id],
+    );
+    await addContribution(
+      t,
+      corr.submitted_by,
+      "correction_approved",
+      churchId,
+      `${corr.action === "delete" ? "Removed outdated" : "Corrected"} ${label}`,
+    );
+  });
+  redirect("/admin");
+}

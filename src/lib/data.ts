@@ -1,0 +1,233 @@
+import "server-only";
+import { cache } from "react";
+import { db } from "./db";
+import { haversineKm, type Kind, type Rite } from "./constants";
+import { nowIn } from "./tz";
+
+export type Church = {
+  id: number;
+  name: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  phone: string;
+  website: string;
+  timezone: string;
+  rite: Rite;
+  diocese: string;
+  created_by: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Schedule = {
+  id: number;
+  church_id: number;
+  kind: Kind;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  language: string;
+  notes: string;
+  /** Empty = same as the church's rite. */
+  rite: Rite | "";
+  created_by: number | null;
+};
+
+export type Correction = {
+  id: number;
+  target_type: "church" | "schedule";
+  target_id: number;
+  action: "update" | "delete";
+  proposed: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  submitted_by: number;
+  review_note: string;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+export type PublicUser = {
+  id: number;
+  username: string;
+  name: string;
+  bio: string;
+  parish: string;
+  created_at: string;
+};
+
+/** Cached per request: generateMetadata and the page both load the church. */
+export const getChurch = cache(async (id: number) => {
+  if (!Number.isInteger(id)) return undefined;
+  return db.one<Church>("SELECT * FROM churches WHERE id = $1", [id]);
+});
+
+export function getSchedule(id: number) {
+  if (!Number.isInteger(id)) return Promise.resolve(undefined);
+  return db.one<Schedule>("SELECT * FROM schedules WHERE id = $1", [id]);
+}
+
+export function getSchedulesForChurch(churchId: number) {
+  return db.all<Schedule>("SELECT * FROM schedules WHERE church_id = $1 ORDER BY kind, day_of_week, start_time", [churchId]);
+}
+
+export function searchChurches(q: string, limit = 30) {
+  const like = `%${q.replace(/[\\%_]/g, (m) => "\\" + m)}%`;
+  return db.all<Church>(
+    "SELECT * FROM churches WHERE name ILIKE $1 OR address ILIKE $1 OR city ILIKE $1 OR diocese ILIKE $1 ORDER BY name LIMIT $2",
+    [like, limit],
+  );
+}
+
+/** Every diocese entered so far (case-insensitive), with how many churches it has. */
+export function getDioceses() {
+  return db.all<{ name: string; churches: number }>(
+    `SELECT min(diocese) AS name, COUNT(*)::int AS churches FROM churches
+     WHERE diocese <> '' GROUP BY lower(diocese) ORDER BY lower(min(diocese))`,
+  );
+}
+
+export function getChurchesInDiocese(name: string) {
+  return db.all<Church>("SELECT * FROM churches WHERE lower(diocese) = lower($1) ORDER BY city, name", [name]);
+}
+
+export type NearbyResult = Church & {
+  distance_km: number;
+  schedules: Schedule[];
+  /** Current day (0 = Sunday) and "HH:MM" time at the church. */
+  local_day: number;
+  local_time: string;
+};
+
+/**
+ * Churches within radiusKm of (lat, lng), nearest first, each with the
+ * schedules matching the filters. `day: "today"` means today *at each church*,
+ * in its own time zone. Churches with no matching schedule are dropped when a
+ * filter is applied.
+ */
+export async function findNearby(opts: {
+  lat: number;
+  lng: number;
+  radiusKm: number;
+  kind?: Kind;
+  day?: number | "today";
+  rite?: Rite;
+  limit?: number;
+}): Promise<NearbyResult[]> {
+  const { lat, lng, radiusKm, kind, day, rite, limit = 50 } = opts;
+  // Cheap bounding-box prefilter, then exact distance.
+  const dLat = radiusKm / 111;
+  const dLng = radiusKm / (111 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  const lngMin = lng - dLng;
+  const lngMax = lng + dLng;
+  // Handle searches that cross the 180° meridian (e.g. Fiji, Kiribati).
+  const lngClause = lngMin < -180 || lngMax > 180 ? "(lng >= $3 OR lng <= $4)" : "lng BETWEEN $3 AND $4";
+  const lngArgs =
+    lngMin < -180 ? [lngMin + 360, lngMax] : lngMax > 180 ? [lngMin, lngMax - 360] : [lngMin, lngMax];
+  const candidates = await db.all<Church>(`SELECT * FROM churches WHERE lat BETWEEN $1 AND $2 AND ${lngClause}`, [
+    lat - dLat,
+    lat + dLat,
+    ...lngArgs,
+  ]);
+
+  const nearest = candidates
+    .map((c) => ({ ...c, distance_km: haversineKm(lat, lng, c.lat, c.lng) }))
+    .filter((c) => c.distance_km <= radiusKm)
+    .sort((a, b) => a.distance_km - b.distance_km)
+    .slice(0, limit);
+  if (nearest.length === 0) return [];
+
+  const all = await db.all<Schedule>(
+    `SELECT * FROM schedules WHERE church_id = ANY($1::int[]) ${kind ? "AND kind = $2" : ""}
+     ORDER BY day_of_week, start_time`,
+    kind ? [nearest.map((c) => c.id), kind] : [nearest.map((c) => c.id)],
+  );
+  const filtering = Boolean(kind || rite || day !== undefined);
+
+  return nearest
+    .map((c) => {
+      const now = nowIn(c.timezone || "UTC");
+      const wantDay = day === "today" ? now.day : day;
+      const schedules = all.filter(
+        (s) =>
+          s.church_id === c.id &&
+          (wantDay === undefined || s.day_of_week === wantDay) &&
+          (!rite || (s.rite || c.rite) === rite),
+      );
+      return { ...c, schedules, local_day: now.day, local_time: now.time };
+    })
+    .filter((c) => (filtering ? c.schedules.length > 0 : true));
+}
+
+/** Cached per request: generateMetadata and the page both load the profile. */
+export const getUserByUsername = cache((username: string) =>
+  db.one<PublicUser>("SELECT id, username, name, bio, parish, created_at FROM users WHERE username = lower($1)", [username]),
+);
+
+export function getUserContributions(userId: number) {
+  return db.all<{
+    id: number;
+    kind: string;
+    church_id: number | null;
+    church_name: string | null;
+    description: string;
+    points: number;
+    created_at: string;
+  }>(
+    `SELECT c.*, ch.name AS church_name FROM contributions c
+     LEFT JOIN churches ch ON ch.id = c.church_id
+     WHERE c.user_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT 100`,
+    [userId],
+  );
+}
+
+export async function getUserStats(userId: number) {
+  const row = (await db.one<Record<string, number>>(
+    `SELECT
+       COALESCE(SUM(points), 0)::bigint AS points,
+       COUNT(*) AS total,
+       COUNT(*) FILTER (WHERE kind = 'church_added') AS churches,
+       COUNT(*) FILTER (WHERE kind = 'schedule_added') AS schedules,
+       COUNT(*) FILTER (WHERE kind = 'correction_approved') AS corrections
+     FROM contributions WHERE user_id = $1`,
+    [userId],
+  ))!;
+  return {
+    points: row.points,
+    total: row.total,
+    churches: row.churches,
+    schedules: row.schedules,
+    corrections: row.corrections,
+  };
+}
+
+export function getLeaderboard(limit = 50) {
+  return db.all<{ username: string; name: string; parish: string; points: number; total: number }>(
+    `SELECT u.username, u.name, u.parish, SUM(c.points)::bigint AS points, COUNT(c.id) AS total
+     FROM contributions c JOIN users u ON u.id = c.user_id
+     GROUP BY u.id ORDER BY points DESC, total DESC LIMIT $1`,
+    [limit],
+  );
+}
+
+export function getCorrectionsByUser(userId: number) {
+  return db.all<Correction>("SELECT * FROM corrections WHERE submitted_by = $1 ORDER BY created_at DESC LIMIT 50", [userId]);
+}
+
+export function getPendingCorrections() {
+  return db.all<Correction & { submitter: string }>(
+    `SELECT c.*, u.username AS submitter FROM corrections c
+     JOIN users u ON u.id = c.submitted_by
+     WHERE c.status = 'pending' ORDER BY c.created_at ASC`,
+  );
+}
+
+export async function countPendingCorrections() {
+  return (await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM corrections WHERE status = 'pending'"))!.n;
+}
+
+export async function getUsernameById(id: number) {
+  return db.one<{ username: string; name: string }>("SELECT username, name FROM users WHERE id = $1", [id]);
+}
