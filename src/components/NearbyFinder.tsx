@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import Map, { type MapPoint } from "./Map";
 import PlaceSearch from "./PlaceSearch";
+import { RitePill } from "./RitePill";
 import { getBrowserLocation } from "./geo";
 import {
   DAYS,
@@ -427,12 +428,14 @@ export default function NearbyFinder({
                         {KIND_LABEL[next.kind]} {inMinutes(minutesUntil(r, next))}
                       </span>
                     ) : null}
-                    <span className="block truncate text-[1.05rem] font-bold">{r.name}</span>
-                    <span className="block truncate text-sm text-ink-soft">
-                      {[formatDistance(r.distance_km, locale), r.address, RITE_LABEL[r.rite]]
-                        .filter(Boolean)
-                        .join(" · ")}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-[1.05rem] font-bold">{r.name}</span>
+                      <RitePill rite={r.rite} className="hidden sm:inline-flex" />
                     </span>
+                    <span className="block truncate text-sm text-ink-soft">
+                      {[formatDistance(r.distance_km, locale), r.address].filter(Boolean).join(" · ")}
+                    </span>
+                    <RitePill rite={r.rite} className="mt-1.5 sm:hidden" />
                     {r.schedules.length > 0 ? (
                       <span className="mt-2 flex flex-wrap gap-1.5">
                         {r.schedules.slice(0, 10).map((s) => {

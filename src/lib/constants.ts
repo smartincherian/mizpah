@@ -116,3 +116,35 @@ export function whenAhead(daysAhead: number, dayOfWeek: number) {
   if (daysAhead === 7) return `next ${DAYS[dayOfWeek]}`;
   return `on ${DAYS[dayOfWeek]}`;
 }
+
+/**
+ * Tag colours per rite (text on a light wash, all at least 4.5:1). Rites common in
+ * Kerala get their own; the rest share one per liturgical family so the colours
+ * stay easy to tell apart. Kept clear of the sacrament colours.
+ */
+const FAMILY = {
+  byzantine: { fg: "#0b5f80", bg: "#e1f1f8" },
+  alexandrian: { fg: "#7a4519", bg: "#f6ebe0" },
+  eastSyriac: { fg: "#0f6b63", bg: "#ddf3ef" },
+  westSyriac: { fg: "#a3401a", bg: "#fdebe3" },
+};
+export const RITE_TONE: Record<Rite, { fg: string; bg: string }> = {
+  latin: { fg: "#3b3aa8", bg: "#ebebfd" },
+  latin_tlm: { fg: "#8c1d40", bg: "#fbe8ee" },
+  syro_malabar: FAMILY.eastSyriac,
+  chaldean: FAMILY.eastSyriac,
+  syro_malankara: FAMILY.westSyriac,
+  syriac: FAMILY.westSyriac,
+  maronite: { fg: "#56620f", bg: "#eff3d6" },
+  ukrainian: FAMILY.byzantine,
+  ruthenian: FAMILY.byzantine,
+  melkite: FAMILY.byzantine,
+  romanian: FAMILY.byzantine,
+  slovak: FAMILY.byzantine,
+  hungarian: FAMILY.byzantine,
+  armenian: { fg: "#8f1a9e", bg: "#f8e6fb" },
+  coptic: FAMILY.alexandrian,
+  ethiopian: FAMILY.alexandrian,
+  eritrean: FAMILY.alexandrian,
+  other: { fg: "#4a5468", bg: "#eef0f4" },
+};

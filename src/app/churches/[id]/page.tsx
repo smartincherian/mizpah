@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import DistanceFromYou from "@/components/DistanceFromYou";
 import Map from "@/components/Map";
+import { RitePill } from "@/components/RitePill";
 import { ShareLinks } from "@/components/ShareLinks";
 import { AddScheduleForm } from "@/components/ScheduleForms";
 import { getCurrentUser } from "@/lib/auth";
@@ -105,7 +106,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
         <div className="flex min-w-0 flex-[999_1_540px] flex-col gap-4">
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap gap-1.5">
-              <span className="pill-primary">{RITE_LABEL[church.rite]}</span>
+              <RitePill rite={church.rite} />
               {languages.length > 0 && <span className="pill">{languages.join(" · ")}</span>}
             </div>
             <h1 className="h-display text-[clamp(30px,4vw,46px)]">{church.name}</h1>
@@ -280,7 +281,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
             ) : null}
             <div className="py-3">
               <dt className="text-sm font-extrabold text-ink-soft">Rite</dt>
-              <dd className="font-bold">{RITE_LABEL[church.rite]}</dd>
+              <dd className="pt-0.5"><RitePill rite={church.rite} /></dd>
             </div>
           </dl>
 

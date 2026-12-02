@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { searchChurches } from "@/lib/data";
-import { RITE_LABEL } from "@/lib/constants";
+import { RitePill } from "@/components/RitePill";
 
 export const metadata = { title: "Churches" };
 
@@ -32,7 +32,7 @@ export default async function ChurchesPage({ searchParams }: PageProps<"/churche
                   <span className="block font-display text-xl font-bold">{c.name}</span>
                   <span className="block truncate text-[0.95rem] text-ink-soft">{c.address}</span>
                 </span>
-                <span className="pill-primary flex-none">{RITE_LABEL[c.rite]}</span>
+                <RitePill rite={c.rite} />
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-ink-faint)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none">
                   <path d="M9 6l6 6-6 6" />
                 </svg>
