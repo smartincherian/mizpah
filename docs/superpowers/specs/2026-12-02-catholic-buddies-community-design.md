@@ -1,4 +1,4 @@
-# Catholic Buddies: invite-only faith community — design
+# Mizpah community: invite-only faith community for Catholic buddies — design
 
 Date: 2026-12-02 · App: My Catholic Buddy (`mizpah`, Next.js 16 App Router, Neon Postgres via `pg`)
 
@@ -96,7 +96,7 @@ Changes for visitors:
   themselves (e.g. WhatsApp). The app never asks for or stores the invitee's phone/email.
 - Each link is **single-use** and **expires after 30 days**. The inviter can revoke an unused link.
 - Registering (password **and** Google sign-in) requires a valid invite. Without one:
-  "My Catholic Buddy is invite-only for now. Ask a Catholic friend for an invite."
+  "Mizpah is invite-only for now. Ask a Catholic friend for an invite."
   Existing members logging in (including via Google) are unaffected.
 - Who-invited-whom is recorded for admins; never shown publicly.
 - **Open-invite allowance**: normal users 10, admins 10, superadmins unlimited. "Open" =
@@ -214,7 +214,7 @@ All fields optional. Shown only to members. No contact fields, ever.
 
 ### 7.9 Welcome from your inviter
 
-- An invite link opens a welcome page: "<Name> invited you to My Catholic Buddy" with the
+- An invite link opens a welcome page: "<Name> invited you to Mizpah" with the
   inviter's favourite verse. After joining, the inviter becomes the new member's first buddy
   automatically (removable).
 
@@ -225,6 +225,31 @@ All fields optional. Shown only to members. No contact fields, ever.
 - Private between the member and admins: admins see all suggestions on `/admin` and set a
   status (New, Thanks — planned, Done, Not now) with an optional reply; the member sees their
   own suggestions and status. No public voting or counts.
+
+### 7.13 Name, About page, Church norms
+
+- **Name: Mizpah** (already the visible name in the header, `<title>` and cookie; only the
+  Vercel domain `mycatholicbuddy` and README differ — domain change is out of scope until the
+  owner picks one). Tagline: **"A place of prayer for Catholic buddies."** Say "for Catholics",
+  never present the app as "Catholic" in an official sense (Canon 216).
+- **About page** (public): meaning of the name, framed honestly —
+  "Mizpah: where God stands between us" (Gen 31:49, with its real context as a covenant where
+  God is watchman and witness), a place of prayer (1 Macc 3:46; 1 Sam 7:5–6).
+  Disclaimer: "An independent initiative by lay Catholics. Not an official website of the
+  Catholic Church or any diocese."
+- **Community welcome page** carries a line from the Dicastery for Communication's
+  *Towards Full Presence* (2023) on being a "loving neighbour" online.
+
+### 7.14 Support the app (built switched off)
+
+- Purpose: help pay the app's running costs. **Off by default**; a superadmin turns it on
+  only after (a) the owner's bishop/parish priest has been consulted (Canon 1265) and (b) a
+  chartered accountant has confirmed tax/FCRA treatment.
+- Page "Support Mizpah" reachable from the footer: a monthly running-costs table (hosting,
+  database, maps), an **India UPI QR** (image + UPI ID set by a superadmin), and a
+  **Buy Me a Coffee** link for supporters abroad with its own separate on/off switch.
+- No money passes through the app. No supporter lists, badges, amounts or thanks-walls.
+  Money never appears in prayer campaigns, posts or profiles.
 
 ### 7.11 Points and the leaderboard (owner decision)
 
@@ -265,6 +290,8 @@ Each stage is shippable on its own.
 4. **Buddies, My Buddies feed, Hail Marys, inviter welcome** — with owner-only counts.
 5. **Praying together** — prayer campaigns (buddies-only and admin-approved common cause),
    spiritual bouquets, novenas together, feast-day spotlight.
+
+6. **About, name copy, Support page** — can ship any time; About + disclaimer ideally with stage 1.
 
 ## 9. Left to the builder
 
