@@ -195,7 +195,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
           <section id="add-time" className="sheet flex scroll-mt-6 flex-col gap-4 p-5">
             <h2 className="h-section text-2xl">Add a time</h2>
             {user ? (
-              <AddScheduleForm churchId={id} churchRite={church.rite} />
+              <AddScheduleForm churchId={id} churchRite={church.rite} locale={locale} />
             ) : (
               <p className="text-ink-soft">
                 <Link href={`/login?next=/churches/${id}`} className="link">Log in</Link> to add times for this church.

@@ -16,7 +16,88 @@ type ScheduleInit = {
   rite: Rite | "";
 };
 
-function CommonFields({ initial, churchRite }: { initial?: Partial<ScheduleInit>; churchRite: Rite }) {
+const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
+
+/** "6 AM" / "06" / "18 Uhr"…, following the viewer's locale. */
+function hourLabel(h: number, locale: string) {
+  try {
+    return new Intl.DateTimeFormat(locale, { hour: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(2000, 0, 1, h)));
+  } catch {
+    return String(h).padStart(2, "0");
+  }
+}
+
+/**
+ * Hour and minute dropdowns, sent as one "HH:MM" value. Minutes start at 00 and
+ * go back to 00 whenever the hour changes, so picking "6 AM" is enough for 6:00.
+ */
+function TimeField({
+  name,
+  label,
+  optional = false,
+  initial,
+  locale,
+}: {
+  name: string;
+  label: string;
+  optional?: boolean;
+  initial?: string;
+  locale: string;
+}) {
+  const [hour, setHour] = useState(initial ? initial.slice(0, 2) : "");
+  const [minute, setMinute] = useState(initial ? initial.slice(3, 5) : "00");
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+  return (
+    <fieldset className="min-w-0 space-y-1.5">
+      <legend className="label mb-1.5">
+        {label} {optional && <span className="font-normal text-ink-soft">(optional)</span>}
+      </legend>
+      <input type="hidden" name={name} value={hour ? `${hour}:${minute}` : ""} />
+      <div className="flex gap-1.5">
+        <select
+          aria-label={`${label}: hour`}
+          required={!optional}
+          value={hour}
+          onChange={(e) => {
+            setHour(e.target.value);
+            setMinute("00");
+          }}
+          className="input min-w-0 flex-[3] px-3"
+        >
+          <option value="">{optional ? "None" : "Hour"}</option>
+          {Array.from({ length: 24 }, (_, h) => (
+            <option key={h} value={String(h).padStart(2, "0")}>
+              {hourLabel(h, locale)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={`${label}: minutes`}
+          value={minute}
+          disabled={!hour}
+          onChange={(e) => setMinute(e.target.value)}
+          className="input time min-w-0 flex-[2] px-3 disabled:opacity-60"
+        >
+          {minutes.map((m) => (
+            <option key={m} value={m}>
+              :{m}
+            </option>
+          ))}
+        </select>
+      </div>
+    </fieldset>
+  );
+}
+
+function CommonFields({
+  initial,
+  churchRite,
+  locale,
+}: {
+  initial?: Partial<ScheduleInit>;
+  churchRite: Rite;
+  locale: string;
+}) {
   return (
     <>
       <fieldset>
@@ -31,15 +112,11 @@ function CommonFields({ initial, churchRite }: { initial?: Partial<ScheduleInit>
           ))}
         </div>
       </fieldset>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <label className="space-y-1.5">
-          <span className="label">Starts</span>
-          <input type="time" name="start_time" required defaultValue={initial?.start_time} className="input w-full" />
-        </label>
-        <label className="space-y-1.5">
-          <span className="label">Ends <span className="font-normal text-ink-soft">(optional)</span></span>
-          <input type="time" name="end_time" defaultValue={initial?.end_time} className="input w-full" />
-        </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TimeField name="start_time" label="Starts" initial={initial?.start_time} locale={locale} />
+        <TimeField name="end_time" label="Ends" optional initial={initial?.end_time} locale={locale} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5">
           <span className="label">Language</span>
           <input name="language" defaultValue={initial?.language} placeholder="English" className="input w-full" />
@@ -62,7 +139,7 @@ function CommonFields({ initial, churchRite }: { initial?: Partial<ScheduleInit>
   );
 }
 
-export function AddScheduleForm({ churchId, churchRite }: { churchId: number; churchRite: Rite }) {
+export function AddScheduleForm({ churchId, churchRite, locale }: { churchId: number; churchRite: Rite; locale: string }) {
   const [state, action] = useActionState(addSchedules, undefined);
   const [days, setDays] = useState<number[]>([0]);
   const toggle = (d: number) => setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
@@ -70,7 +147,7 @@ export function AddScheduleForm({ churchId, churchRite }: { churchId: number; ch
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="church_id" value={churchId} />
-      <CommonFields churchRite={churchRite} />
+      <CommonFields churchRite={churchRite} locale={locale} />
       <fieldset>
         <legend className="label mb-2">On which days?</legend>
         {/* Day selection lives only in state (not native checkboxes) so React's
@@ -103,7 +180,15 @@ export function AddScheduleForm({ churchId, churchRite }: { churchId: number; ch
   );
 }
 
-export function CorrectScheduleForm({ schedule, churchRite }: { schedule: ScheduleInit; churchRite: Rite }) {
+export function CorrectScheduleForm({
+  schedule,
+  churchRite,
+  locale,
+}: {
+  schedule: ScheduleInit;
+  churchRite: Rite;
+  locale: string;
+}) {
   const [state, action] = useActionState(submitScheduleCorrection, undefined);
   const [deleting, setDeleting] = useState(false);
   if (state?.ok) return <FormMessage state={state} />;
@@ -118,7 +203,7 @@ export function CorrectScheduleForm({ schedule, churchRite }: { schedule: Schedu
       </label>
       {!deleting && (
         <>
-          <CommonFields initial={schedule} churchRite={churchRite} />
+          <CommonFields initial={schedule} churchRite={churchRite} locale={locale} />
           <label className="block space-y-1.5">
             <span className="label">Day</span>
             <select name="day_of_week" defaultValue={schedule.day_of_week} className="input">

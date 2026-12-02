@@ -27,7 +27,7 @@ export default async function CorrectSchedulePage({ params }: PageProps<"/schedu
         </span>
       </p>
       <div className="sheet p-5 sm:p-7">
-        <CorrectScheduleForm schedule={s} churchRite={church.rite} />
+        <CorrectScheduleForm schedule={s} churchRite={church.rite} locale={locale} />
       </div>
     </div>
   );

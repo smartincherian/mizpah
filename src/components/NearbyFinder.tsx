@@ -429,7 +429,7 @@ export default function NearbyFinder({
                     ) : null}
                     <span className="block truncate text-[1.05rem] font-bold">{r.name}</span>
                     <span className="block truncate text-sm text-ink-soft">
-                      {[formatDistance(r.distance_km, locale), r.address, r.rite !== "latin" ? RITE_LABEL[r.rite] : ""]
+                      {[formatDistance(r.distance_km, locale), r.address, RITE_LABEL[r.rite]]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>

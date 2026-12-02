@@ -32,7 +32,7 @@ export default async function ChurchesPage({ searchParams }: PageProps<"/churche
                   <span className="block font-display text-xl font-bold">{c.name}</span>
                   <span className="block truncate text-[0.95rem] text-ink-soft">{c.address}</span>
                 </span>
-                {c.rite !== "latin" && <span className="pill-primary hidden flex-none sm:inline-flex">{RITE_LABEL[c.rite]}</span>}
+                <span className="pill-primary flex-none">{RITE_LABEL[c.rite]}</span>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-ink-faint)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none">
                   <path d="M9 6l6 6-6 6" />
                 </svg>
