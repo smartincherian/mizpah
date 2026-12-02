@@ -226,7 +226,7 @@ All fields optional. Shown only to members. No contact fields, ever.
   status (New, Thanks — planned, Done, Not now) with an optional reply; the member sees their
   own suggestions and status. No public voting or counts.
 
-### 7.13 Name, About page, Church norms
+### 7.11 Name, About page, Church norms
 
 - **Name: Mizpah** (already the visible name in the header, `<title>` and cookie; only the
   Vercel domain `mycatholicbuddy` and README differ — domain change is out of scope until the
@@ -240,7 +240,7 @@ All fields optional. Shown only to members. No contact fields, ever.
 - **Community welcome page** carries a line from the Dicastery for Communication's
   *Towards Full Presence* (2023) on being a "loving neighbour" online.
 
-### 7.14 Support the app (built switched off)
+### 7.12 Support the app (built switched off)
 
 - Purpose: help pay the app's running costs. **Off by default**; a superadmin turns it on
   only after (a) the owner's bishop/parish priest has been consulted (Canon 1265) and (b) a
@@ -251,7 +251,7 @@ All fields optional. Shown only to members. No contact fields, ever.
 - No money passes through the app. No supporter lists, badges, amounts or thanks-walls.
   Money never appears in prayer campaigns, posts or profiles.
 
-### 7.11 Points and the leaderboard (owner decision)
+### 7.13 Points and the leaderboard (owner decision)
 
 - Contribution points stay (church 10, time 5, approved correction 5) but are **private**:
   a member sees their own score and contribution history on their own profile; nobody else
@@ -260,7 +260,7 @@ All fields optional. Shown only to members. No contact fields, ever.
   (Redirect `/contributors` to the wall.)
 - Other members' profiles may still list which churches someone added (no numbers).
 
-### 7.12 Builder-check calls (made by Claude; owner to check)
+### 7.14 Builder-check calls (made by Claude; owner to check)
 
 - **Reporting a profile** hides only the faith-profile content (story, saint, verse, etc.);
   the name/@username stay, and posts are judged separately. Removing a person entirely is suspension.
