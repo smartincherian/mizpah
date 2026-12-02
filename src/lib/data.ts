@@ -286,3 +286,16 @@ export function getRecentChurchActivity(limit = 6) {
     [limit],
   );
 }
+
+/** Churches already listed within `meters` of a point, nearest first (to catch duplicates). */
+export async function churchesNear(lat: number, lng: number, meters = 150) {
+  const d = meters / 111_000;
+  const rows = await db.all<{ id: number; name: string; lat: number; lng: number }>(
+    "SELECT id, name, lat, lng FROM churches WHERE lat BETWEEN $1 AND $2 AND lng BETWEEN $3 AND $4",
+    [lat - d, lat + d, lng - d * 3, lng + d * 3],
+  );
+  return rows
+    .map((r) => ({ id: r.id, name: r.name, meters: Math.round(haversineKm(lat, lng, r.lat, r.lng) * 1000) }))
+    .filter((r) => r.meters <= meters)
+    .sort((a, b) => a.meters - b.meters);
+}

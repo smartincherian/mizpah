@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import Map from "./Map";
 import PlaceSearch from "./PlaceSearch";
@@ -40,7 +41,11 @@ export default function ChurchForm({
   const [picked, setPicked] = useState<[number, number] | null>(start);
   const [center, setCenter] = useState<[number, number]>(start ?? [20, 0]);
   const [zoom, setZoom] = useState(start ? 16 : 2);
+  const [name, setName] = useState(initial.name ?? "");
   const [address, setAddress] = useState(initial.address ?? "");
+  const [city, setCity] = useState(initial.city ?? "");
+  const [phone, setPhone] = useState(initial.phone ?? "");
+  const [website, setWebsite] = useState(initial.website ?? "");
   const [locErr, setLocErr] = useState("");
   const [deleting, setDeleting] = useState(false);
 
@@ -62,8 +67,22 @@ export default function ChurchForm({
 
       {!deleting && (
         <>
+          {mode === "create" && (
+            <MapsLinkBox
+              onPlace={(p) => {
+                if (p.name) setName(p.name);
+                if (p.address) setAddress(p.address);
+                if (p.city) setCity(p.city);
+                if (p.phone) setPhone(p.phone);
+                if (p.website) setWebsite(p.website);
+                setPicked([p.lat, p.lng]);
+                setCenter([p.lat, p.lng]);
+                setZoom(17);
+              }}
+            />
+          )}
           <Field label="Church name">
-            <input name="name" required defaultValue={initial.name} className="input w-full" placeholder="St. Joseph's Church" />
+            <input name="name" required value={name} onChange={(e) => setName(e.target.value)} className="input w-full" placeholder="St. Joseph's Church" />
           </Field>
           <Field label="Rite" hint="Most parishes are Latin (Roman). Eastern Catholic parishes, like Syro-Malabar or Maronite, should pick theirs.">
             <select name="rite" defaultValue={initial.rite ?? "latin"} className="input w-full">
@@ -139,13 +158,13 @@ export default function ChurchForm({
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Town or city">
-              <input name="city" defaultValue={initial.city} className="input w-full" />
+              <input name="city" value={city} onChange={(e) => setCity(e.target.value)} className="input w-full" />
             </Field>
             <Field label="Phone (optional)">
-              <input name="phone" defaultValue={initial.phone} className="input w-full" />
+              <input name="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="input w-full" />
             </Field>
             <Field label="Website (optional)">
-              <input name="website" defaultValue={initial.website} className="input w-full" />
+              <input name="website" type="url" value={website} onChange={(e) => setWebsite(e.target.value)} className="input w-full" placeholder="https://" />
             </Field>
           </div>
         </>
@@ -166,6 +185,104 @@ export default function ChurchForm({
       <FormMessage state={state} />
       <SubmitButton>{mode === "create" ? "Add church" : "Send for review"}</SubmitButton>
     </form>
+  );
+}
+
+type Place = { name: string; lat: number; lng: number; address: string; city: string; phone: string; website: string };
+
+/**
+ * "Paste a Google Maps link": fills in the name, pin, address and town.
+ * Runs as soon as a link is pasted, or on the button.
+ */
+function MapsLinkBox({ onPlace }: { onPlace: (p: Place) => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [existing, setExisting] = useState<{ id: number; name: string; meters: number }[]>([]);
+
+  async function run(value: string) {
+    if (!/https?:\/\//.test(value)) {
+      setMsg({ ok: false, text: "Paste a Google Maps link, like https://maps.app.goo.gl/…" });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    setExisting([]);
+    try {
+      const res = await fetch("/api/place-from-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: value }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Couldn't read that link.");
+      onPlace(data.place);
+      setExisting(data.existing ?? []);
+      const missing = [!data.place.name && "name", !data.place.phone && "phone", !data.place.website && "website"].filter(Boolean);
+      setMsg({
+        ok: true,
+        text: missing.length
+          ? `Filled in from Google Maps. Check the details below, and add the ${new Intl.ListFormat("en").format(missing as string[])} if you know ${missing.length > 1 ? "them" : "it"}.`
+          : "Filled in from Google Maps. Check the details below.",
+      });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2.5 rounded-[18px] border border-line bg-paper p-4">
+      <label className="block space-y-1.5">
+        <span className="label">Have a Google Maps link?</span>
+        <span className="hint block">In Google Maps, open the church, tap Share, copy the link and paste it here. We&apos;ll fill in the rest.</span>
+        <span className="flex gap-2.5">
+          <input
+            type="url"
+            inputMode="url"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData("text");
+              if (/https?:\/\//.test(pasted)) {
+                e.preventDefault();
+                setText(pasted.trim());
+                run(pasted);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                run(text);
+              }
+            }}
+            placeholder="https://maps.app.goo.gl/…"
+            className="input min-w-0 flex-1 bg-white"
+          />
+          <button type="button" onClick={() => run(text)} disabled={busy || !text.trim()} className="btn flex-none rounded-2xl">
+            {busy ? "Reading…" : "Fill in"}
+          </button>
+        </span>
+      </label>
+      {msg && (
+        <p role={msg.ok ? "status" : "alert"} className={`text-[0.95rem] font-bold ${msg.ok ? "text-live" : "text-danger"}`}>
+          {msg.text}
+        </p>
+      )}
+      {existing.length > 0 && (
+        <p role="alert" className="rounded-2xl border border-adoration-dot/50 bg-adoration-wash px-4 py-3 text-[0.95rem] text-adoration">
+          <span className="font-extrabold">Already listed? </span>
+          {existing.map((c, i) => (
+            <span key={c.id}>
+              {i > 0 && ", "}
+              <Link href={`/churches/${c.id}`} className="font-extrabold underline">{c.name}</Link> is {c.meters} m away
+            </span>
+          ))}
+          . Add times there instead if it&apos;s the same church.
+        </p>
+      )}
+    </div>
   );
 }
 
