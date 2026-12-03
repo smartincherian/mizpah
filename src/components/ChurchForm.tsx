@@ -160,7 +160,7 @@ export default function ChurchForm({
                 onClick={async () => {
                   setLocErr("");
                   try {
-                    const p = await getBrowserLocation();
+                    const p = await getBrowserLocation({ precise: true });
                     placePin(p, 17);
                   } catch (e) {
                     setLocErr((e as Error).message);
