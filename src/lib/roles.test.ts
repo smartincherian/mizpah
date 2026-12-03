@@ -17,13 +17,19 @@ test("isStaff / isRole", () => {
 });
 
 test("admins suspend only normal users; superadmins suspend anyone but themselves", () => {
-  assert.equal(canSuspend(ad, us), true);
-  assert.equal(canSuspend(ad, ad2), false);
-  assert.equal(canSuspend(ad, su), false);
-  assert.equal(canSuspend(us, us), false);
-  assert.equal(canSuspend(su, ad), true);
-  assert.equal(canSuspend(su, su2), true);
-  assert.equal(canSuspend(su, su), false);
+  assert.equal(canSuspend(ad, us, 2), true);
+  assert.equal(canSuspend(ad, ad2, 2), false);
+  assert.equal(canSuspend(ad, su, 2), false);
+  assert.equal(canSuspend(us, us, 2), false);
+  assert.equal(canSuspend(su, ad, 2), true);
+  assert.equal(canSuspend(su, su2, 2), true);
+  assert.equal(canSuspend(su, su, 2), false);
+});
+
+test("the last active superadmin cannot be suspended", () => {
+  assert.equal(canSuspend(su, su2, 1), false);
+  assert.equal(canSuspend(su, su2, 2), true);
+  assert.equal(canSuspend(su, ad, 1), true);
 });
 
 test("only superadmins change roles; the last superadmin cannot be demoted", () => {

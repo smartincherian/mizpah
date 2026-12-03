@@ -91,7 +91,10 @@ export async function listMembers(q: string): Promise<MemberRow[]> {
   );
 }
 
+/** Active (not suspended) superadmins: the ones who can still sign in. */
 export async function countSuperadmins(t: Db = db): Promise<number> {
-  const r = await t.one<{ n: number }>("SELECT COUNT(*)::int AS n FROM users WHERE role = 'superadmin'");
+  const r = await t.one<{ n: number }>(
+    "SELECT COUNT(*)::int AS n FROM users WHERE role = 'superadmin' AND suspended_at IS NULL",
+  );
   return r?.n ?? 0;
 }

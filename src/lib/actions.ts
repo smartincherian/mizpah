@@ -469,9 +469,14 @@ export async function setSuspended(fd: FormData): Promise<void> {
   if (!Number.isInteger(id)) return;
   await tx(async (t) => {
     // Actor and target are read fresh; the session's role may be stale.
+    // Same lock order as changeRole: active superadmin rows first, then the target.
+    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR UPDATE");
     const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
     const target = await lockPerson(t, id);
-    if (!actor || !target || !canSuspend(actor, target)) return;
+    if (!actor || !target) return;
+    // The last-active-superadmin guard only matters when suspending.
+    const active = suspend ? await countSuperadmins(t) : Infinity;
+    if (!canSuspend(actor, target, active)) return;
     if (suspend) {
       await t.run("UPDATE users SET suspended_at = COALESCE(suspended_at, now()) WHERE id = $1", [id]);
       await t.run("DELETE FROM sessions WHERE user_id = $1", [id]);
@@ -493,7 +498,7 @@ export async function changeRole(fd: FormData): Promise<void> {
   if (!Number.isInteger(id) || !isRole(to)) return;
   await tx(async (t) => {
     // Lock the superadmin rows so two demotions can't both see "more than one left".
-    await t.run("SELECT id FROM users WHERE role = 'superadmin' ORDER BY id FOR UPDATE");
+    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR UPDATE");
     const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
     const target = await lockPerson(t, id);
     if (!actor || !target) return;
@@ -516,7 +521,8 @@ export async function setInviteLimit(fd: FormData): Promise<void> {
   }
   const actor = await db.one<{ role: Role }>("SELECT role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
   if (!actor || !canSetInviteLimit(actor.role)) return;
-  await db.run("UPDATE users SET invite_limit = $1 WHERE id = $2", [limit, id]);
+  // Superadmins have no invite limit, so an override would do nothing.
+  await db.run("UPDATE users SET invite_limit = $1 WHERE id = $2 AND role <> 'superadmin'", [limit, id]);
   revalidatePath("/admin/members");
 }
 

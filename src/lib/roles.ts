@@ -12,8 +12,13 @@ export function isStaff(role: Role): boolean {
   return role === "admin" || role === "superadmin";
 }
 
-export function canSuspend(actor: Actor, target: Actor): boolean {
+/**
+ * activeSuperadminCount: superadmins who are not suspended. Suspending a superadmin is refused
+ * when they are the last active one. Pass Infinity when unsuspending (the guard does not apply).
+ */
+export function canSuspend(actor: Actor, target: Actor, activeSuperadminCount: number): boolean {
   if (actor.id === target.id) return false;
+  if (target.role === "superadmin" && activeSuperadminCount <= 1) return false;
   if (actor.role === "superadmin") return true;
   if (actor.role === "admin") return target.role === "user";
   return false;

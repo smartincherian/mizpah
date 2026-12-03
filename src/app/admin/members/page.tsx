@@ -24,8 +24,8 @@ export default async function AdminMembersPage({ searchParams }: { searchParams:
       {members.length === 0 && <p className="card p-5 text-ink-soft">No members found.</p>}
       <ul className="space-y-3">
         {members.map((m) => {
-          const suspendable = canSuspend(me, m);
-          const limitable = canSetInviteLimit(me.role);
+          const suspendable = canSuspend(me, m, m.suspended_at ? Infinity : superCount);
+          const limitable = canSetInviteLimit(me.role) && m.role !== "superadmin";
           // Only drives which controls show; the action re-checks with fresh rows.
           const roleChangeable = canChangeRole(me, m, m.role === "user" ? "admin" : "user", superCount);
           return (
