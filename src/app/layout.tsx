@@ -127,6 +127,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-6 text-sm text-ink-soft">
             <p>Times are shared by fellow parishioners. If something has changed, open the church and suggest a correction.</p>
             <p>Place search © OpenStreetMap contributors.</p>
+            <p className="w-full">
+              <Link href="/about" className="font-bold hover:text-ink">About</Link>
+              {" · "}An independent initiative by lay Catholics. Not an official website of the Catholic Church or any diocese.
+            </p>
           </div>
         </footer>
       </body>
