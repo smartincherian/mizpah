@@ -19,6 +19,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           Google sign-in didn&apos;t finish. Try again, or log in with your password.
         </p>
       )}
+      {error === "suspended" && (
+        <p role="alert" className="rounded-2xl border border-[#f0c9ca] bg-[#fdf0f0] px-4 py-3 text-[0.95rem] font-bold text-danger">
+          This account is suspended. Contact an admin if you think this is a mistake.
+        </p>
+      )}
       {googleEnabled() && <GoogleButton next={nextPath} />}
       <LoginForm next={nextPath} />
       <p className="text-ink-soft">

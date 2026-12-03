@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSession } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { FLOW_COOKIE, exchangeCode, upsertGoogleUser, type Flow } from "@/lib/google";
 
 export async function GET(req: NextRequest) {
@@ -23,6 +24,12 @@ export async function GET(req: NextRequest) {
     const redirectUri = new URL("/auth/google/callback", req.nextUrl.origin).toString();
     const profile = await exchangeCode(code, redirectUri, flow);
     const userId = await upsertGoogleUser(profile);
+    const suspended = await db.one("SELECT 1 FROM users WHERE id = $1 AND suspended_at IS NOT NULL", [userId]);
+    if (suspended) {
+      const res = NextResponse.redirect(new URL("/login?error=suspended", req.url));
+      res.cookies.delete({ name: FLOW_COOKIE, path: "/auth/google" });
+      return res;
+    }
     await createSession(userId);
   } catch (e) {
     console.error("Google sign-in failed:", e);

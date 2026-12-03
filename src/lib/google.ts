@@ -97,8 +97,10 @@ export async function upsertGoogleUser(p: GoogleProfile): Promise<number> {
       const taken = await t.one("SELECT 1 FROM users WHERE username = $1", [username]);
       if (taken) continue;
       const row = await t.one<{ id: number }>(
-        `INSERT INTO users (username, email, name, password_hash, google_sub, is_admin)
-         VALUES ($1, $2, $3, '', $4, NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
+        `INSERT INTO users (username, email, name, password_hash, google_sub, role, is_admin)
+         VALUES ($1, $2, $3, '', $4,
+           CASE WHEN NOT EXISTS (SELECT 1 FROM users) THEN 'superadmin' ELSE 'user' END,
+           NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
         [username, p.email, p.name, p.sub],
       );
       return row!.id;

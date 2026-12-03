@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import crypto from "node:crypto";
 import { cache } from "react";
 import { db } from "./db";
+import { isStaff, type Role } from "./roles";
 
 const COOKIE = "mizpah_session";
 const SESSION_DAYS = 30;
@@ -15,7 +16,7 @@ export type User = {
   name: string;
   bio: string;
   parish: string;
-  is_admin: boolean;
+  role: Role;
   created_at: string;
 };
 
@@ -58,9 +59,9 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const row = await db.one<User>(
-    `SELECT u.id, u.username, u.email, u.name, u.bio, u.parish, u.is_admin, u.created_at
+    `SELECT u.id, u.username, u.email, u.name, u.bio, u.parish, u.role, u.created_at
      FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token = $1 AND s.expires_at > now()`,
+     WHERE s.token = $1 AND s.expires_at > now() AND u.suspended_at IS NULL`,
     [token],
   );
   return row ?? null;
@@ -74,6 +75,12 @@ export async function requireUser(next = "/"): Promise<User> {
 
 export async function requireAdmin(): Promise<User> {
   const user = await requireUser("/admin");
-  if (!user.is_admin) redirect("/");
+  if (!isStaff(user.role)) redirect("/");
+  return user;
+}
+
+export async function requireSuperadmin(): Promise<User> {
+  const user = await requireUser("/admin");
+  if (user.role !== "superadmin") redirect("/admin");
   return user;
 }

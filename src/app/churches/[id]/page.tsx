@@ -6,6 +6,7 @@ import { RitePill } from "@/components/RitePill";
 import { ShareLinks } from "@/components/ShareLinks";
 import { AddScheduleForm } from "@/components/ScheduleForms";
 import { getCurrentUser } from "@/lib/auth";
+import { isStaff } from "@/lib/roles";
 import { getChurch, getSchedulesForChurch, getUsernameById, type Schedule } from "@/lib/data";
 import { DAYS, KINDS, KIND_LABEL, KIND_TONE, RITE_LABEL, formatTime, nextAfterToday, whenAhead } from "@/lib/constants";
 import { getLocale } from "@/lib/locale";
@@ -66,7 +67,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
       <Link
         key={s.id}
         href={`/schedules/${s.id}/correct`}
-        title={user?.is_admin ? "Edit this time" : "Wrong? Suggest a correction"}
+        title={(user && isStaff(user.role)) ? "Edit this time" : "Wrong? Suggest a correction"}
         className={`inline-flex flex-col rounded-xl px-3 py-1.5 transition-shadow hover:ring-2 hover:ring-current ${KIND_TONE[s.kind].wash} ${KIND_TONE[s.kind].text} ${past ? "opacity-45" : ""}`}
       >
         <span className="time text-[1.05rem] leading-tight font-extrabold">
@@ -122,7 +123,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
               {church.phone && <a href={`tel:${church.phone}`} className="btn-quiet">Call</a>}
               {church.website && <a href={church.website} target="_blank" rel="noreferrer" className="btn-quiet">Website</a>}
               <ShareLinks name={church.name} url={`${site}/churches/${church.id}`} />
-              {user?.is_admin && (
+              {(user && isStaff(user.role)) && (
                 <Link href={`/churches/${id}/correct`} className="btn-quiet">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M4 20h4L19 9l-4-4L4 16z" />
@@ -140,7 +141,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
               <a href="#add-time" className="link text-[0.95rem]">+ Add a time</a>
             </div>
             <p className="hint -mt-2">
-              Local to {cityOf(church.timezone || "UTC")}. Tap a time to {user?.is_admin ? "edit or remove" : "correct"} it.
+              Local to {cityOf(church.timezone || "UTC")}. Tap a time to {(user && isStaff(user.role)) ? "edit or remove" : "correct"} it.
             </p>
 
             {schedules.length === 0 ? (

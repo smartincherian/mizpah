@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, tx, type Db } from "./db";
+import { isStaff, type Role } from "./roles";
 import {
   createSession,
   destroySession,
@@ -115,10 +116,12 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
 
   let userId: number;
   try {
-    // The very first account becomes the admin.
+    // The very first account becomes the superadmin.
     const row = await db.one<{ id: number }>(
-      `INSERT INTO users (username, email, name, password_hash, is_admin)
-       VALUES ($1, $2, $3, $4, NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
+      `INSERT INTO users (username, email, name, password_hash, role, is_admin)
+       VALUES ($1, $2, $3, $4,
+         CASE WHEN NOT EXISTS (SELECT 1 FROM users) THEN 'superadmin' ELSE 'user' END,
+         NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
       [username, email, name, hashPassword(password)],
     );
     userId = row!.id;
@@ -133,12 +136,14 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd, "identifier", 200).toLowerCase();
   const password = typeof fd.get("password") === "string" ? (fd.get("password") as string) : "";
-  const user = await db.one<{ id: number; password_hash: string }>(
-    "SELECT id, password_hash FROM users WHERE email = $1 OR username = $1",
+  const user = await db.one<{ id: number; password_hash: string; suspended_at: string | null }>(
+    "SELECT id, password_hash, suspended_at FROM users WHERE email = $1 OR username = $1",
     [id],
   );
   if (!user || !verifyPassword(password, user.password_hash))
     return { error: "Incorrect username/email or password." };
+  if (user.suspended_at)
+    return { error: "This account is suspended. Contact an admin if you think this is a mistake." };
   await createSession(user.id);
   redirect(safeNext(str(fd, "next")));
 }
@@ -238,7 +243,7 @@ const SAVED = { ok: "Saved. The change is live." };
 
 /** Record a correction; an admin's own correction is approved on the spot. */
 async function fileCorrection(
-  user: { id: number; is_admin: boolean },
+  user: { id: number; role: Role },
   target: "church" | "schedule",
   targetId: number,
   action: "update" | "delete",
@@ -249,7 +254,7 @@ async function fileCorrection(
     "INSERT INTO corrections (target_type, target_id, action, proposed, reason, submitted_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     [target, targetId, action, JSON.stringify(proposed ?? {}), reason, user.id],
   );
-  if (!user.is_admin || !row) return SENT;
+  if (!isStaff(user.role) || !row) return SENT;
   await tx((t) => applyCorrection(t, row.id, user.id, "Edited by an admin"));
   revalidatePath("/", "layout");
   return SAVED;
@@ -260,7 +265,7 @@ export async function submitChurchCorrection(_: FormState, fd: FormData): Promis
   const user = await requireUser(`/churches/${churchId}/correct`);
   const church = await getChurch(churchId);
   if (!church) return { error: "Church not found." };
-  const reason = str(fd, "reason", 500) || (user.is_admin ? "Edited by an admin" : "");
+  const reason = str(fd, "reason", 500) || (isStaff(user.role) ? "Edited by an admin" : "");
   if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
 
   if (str(fd, "action") === "delete") {
@@ -282,7 +287,7 @@ export async function submitScheduleCorrection(_: FormState, fd: FormData): Prom
   const user = await requireUser(`/schedules/${scheduleId}/correct`);
   const sch = await getSchedule(scheduleId);
   if (!sch) return { error: "That time no longer exists." };
-  const reason = str(fd, "reason", 500) || (user.is_admin ? "Edited by an admin" : "");
+  const reason = str(fd, "reason", 500) || (isStaff(user.role) ? "Edited by an admin" : "");
   if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
 
   if (str(fd, "action") === "delete") {
