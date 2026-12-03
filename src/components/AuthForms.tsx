@@ -23,11 +23,12 @@ export function LoginForm({ next }: { next: string }) {
   );
 }
 
-export function RegisterForm({ next }: { next: string }) {
+export function RegisterForm({ next, invite }: { next: string; invite: string }) {
   const [state, action] = useActionState(register, undefined);
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="next" value={next} />
+      <input type="hidden" name="invite" value={invite} />
       <label className="block space-y-1.5">
         <span className="label">Your name</span>
         <input name="name" required autoComplete="name" className="input w-full" />

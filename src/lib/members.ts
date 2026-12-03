@@ -1,5 +1,31 @@
 import "server-only";
-import { db } from "./db";
+import { db, type Db } from "./db";
+import { inviteStatus } from "./invites";
+
+export const INVITE_ONLY_MESSAGE = "Mizpah is invite-only for now. Ask a Catholic friend for an invite.";
+
+/** True when no account exists yet (the first account becomes the superadmin). */
+export async function noMembersYet(t: Db = db): Promise<boolean> {
+  const r = await t.one<{ empty: boolean }>("SELECT NOT EXISTS (SELECT 1 FROM users) AS empty");
+  return r!.empty;
+}
+
+/**
+ * Inside a transaction: locks the invite row and returns it only if it is still open.
+ * Concurrent claims of the same invite serialise on the row lock; the loser sees it as used.
+ */
+export async function lockOpenInvite(t: Db, token: string): Promise<{ id: number; created_by: number } | undefined> {
+  if (!token) return undefined;
+  const row = await t.one<{
+    id: number; created_by: number; expires_at: string; used_at: string | null; revoked_at: string | null;
+  }>("SELECT id, created_by, expires_at, used_at, revoked_at FROM invites WHERE token = $1 FOR UPDATE", [token]);
+  if (!row || inviteStatus(row) !== "open") return undefined;
+  return { id: row.id, created_by: row.created_by };
+}
+
+export async function markInviteUsed(t: Db, inviteId: number, userId: number): Promise<void> {
+  await t.run("UPDATE invites SET used_by = $1, used_at = now() WHERE id = $2", [userId, inviteId]);
+}
 
 export type Invite = {
   id: number;

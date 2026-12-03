@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/AuthForms";
 import { GoogleButton } from "@/components/GoogleButton";
 import { getCurrentUser } from "@/lib/auth";
+import { INVITE_ONLY_MESSAGE } from "@/lib/members";
 import { googleEnabled } from "@/lib/google";
 
 export const metadata = { title: "Log in" };
@@ -24,11 +24,15 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           This account is suspended. Contact an admin if you think this is a mistake.
         </p>
       )}
+      {error === "invite" && (
+        <p role="alert" className="rounded-2xl border border-[#f0c9ca] bg-[#fdf0f0] px-4 py-3 text-[0.95rem] font-bold text-danger">
+          {INVITE_ONLY_MESSAGE}
+        </p>
+      )}
       {googleEnabled() && <GoogleButton next={nextPath} />}
       <LoginForm next={nextPath} />
       <p className="text-ink-soft">
-        New here?{" "}
-        <Link className="link" href={`/register?next=${encodeURIComponent(nextPath)}`}>Create an account</Link>
+        New here? Mizpah is invite-only. Ask a Catholic friend for an invite link.
       </p>
     </div>
   );

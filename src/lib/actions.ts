@@ -16,6 +16,7 @@ import { KINDS, KIND_LABEL, DAYS, POINTS, isRite, type Kind, type Rite } from ".
 import { timezoneFor } from "./tz";
 import { getChurch, getSchedule } from "./data";
 import { getSettings } from "./settings";
+import { INVITE_ONLY_MESSAGE, lockOpenInvite, markInviteUsed, noMembersYet } from "./members";
 import { canCreateInvite, expiryFrom, inviteAllowance, newInviteToken } from "./invites";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -116,21 +117,36 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Please enter a valid email." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
 
-  let userId: number;
+  const invite = str(fd, "invite", 200);
+  let userId: number | null;
   try {
-    // The very first account becomes the superadmin.
-    const row = await db.one<{ id: number }>(
-      `INSERT INTO users (username, email, name, password_hash, role, is_admin)
-       VALUES ($1, $2, $3, $4,
-         CASE WHEN NOT EXISTS (SELECT 1 FROM users) THEN 'superadmin' ELSE 'user' END,
-         NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
-      [username, email, name, hashPassword(password)],
-    );
-    userId = row!.id;
+    userId = await tx(async (t) => {
+      // Serialise sign-ups so two "first" accounts cannot both become superadmin.
+      await t.run("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
+      if (await noMembersYet(t)) {
+        // The very first account becomes the superadmin, no invite needed.
+        const row = await t.one<{ id: number }>(
+          `INSERT INTO users (username, email, name, password_hash, role, is_admin)
+           VALUES ($1, $2, $3, $4, 'superadmin', TRUE) RETURNING id`,
+          [username, email, name, hashPassword(password)],
+        );
+        return row!.id;
+      }
+      const inv = await lockOpenInvite(t, invite);
+      if (!inv) return null;
+      const row = await t.one<{ id: number }>(
+        `INSERT INTO users (username, email, name, password_hash, role, is_admin, invited_by)
+         VALUES ($1, $2, $3, $4, 'user', FALSE, $5) RETURNING id`,
+        [username, email, name, hashPassword(password), inv.created_by],
+      );
+      await markInviteUsed(t, inv.id, row!.id);
+      return row!.id;
+    });
   } catch (e) {
     if ((e as { code?: string }).code === "23505") return { error: "That username or email is already registered." };
     throw e;
   }
+  if (userId === null) return { error: INVITE_ONLY_MESSAGE };
   await createSession(userId);
   redirect(safeNext(str(fd, "next")));
 }
