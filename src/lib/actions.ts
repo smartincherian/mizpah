@@ -3,17 +3,22 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, tx, type Db } from "./db";
+import { canChangeRole, canEditSettings, canSetInviteLimit, canSuspend, isRole, isStaff, type Role } from "./roles";
 import {
   createSession,
   destroySession,
   hashPassword,
   requireAdmin,
+  requireSuperadmin,
   requireUser,
   verifyPassword,
 } from "./auth";
 import { KINDS, KIND_LABEL, DAYS, POINTS, isRite, type Kind, type Rite } from "./constants";
 import { timezoneFor } from "./tz";
 import { getChurch, getSchedule } from "./data";
+import { getSettings, setSetting } from "./settings";
+import { INVITE_ONLY_MESSAGE, countSuperadmins, lockOpenInvite, markInviteUsed, noMembersYet } from "./members";
+import { canCreateInvite, expiryFrom, inviteAllowance, newInviteToken } from "./invites";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -113,19 +118,38 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Please enter a valid email." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
 
-  let userId: number;
+  const invite = str(fd, "invite", 200);
+  // Hash before taking the users table lock: scrypt is slow and synchronous.
+  const passwordHash = hashPassword(password);
+  let userId: number | null;
   try {
-    // The very first account becomes the admin.
-    const row = await db.one<{ id: number }>(
-      `INSERT INTO users (username, email, name, password_hash, is_admin)
-       VALUES ($1, $2, $3, $4, NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
-      [username, email, name, hashPassword(password)],
-    );
-    userId = row!.id;
+    userId = await tx(async (t) => {
+      // Serialise sign-ups so two "first" accounts cannot both become superadmin.
+      await t.run("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
+      if (await noMembersYet(t)) {
+        // The very first account becomes the superadmin, no invite needed.
+        const row = await t.one<{ id: number }>(
+          `INSERT INTO users (username, email, name, password_hash, role, is_admin)
+           VALUES ($1, $2, $3, $4, 'superadmin', TRUE) RETURNING id`,
+          [username, email, name, passwordHash],
+        );
+        return row!.id;
+      }
+      const inv = await lockOpenInvite(t, invite);
+      if (!inv) return null;
+      const row = await t.one<{ id: number }>(
+        `INSERT INTO users (username, email, name, password_hash, role, is_admin, invited_by)
+         VALUES ($1, $2, $3, $4, 'user', FALSE, $5) RETURNING id`,
+        [username, email, name, passwordHash, inv.created_by],
+      );
+      await markInviteUsed(t, inv.id, row!.id);
+      return row!.id;
+    });
   } catch (e) {
     if ((e as { code?: string }).code === "23505") return { error: "That username or email is already registered." };
     throw e;
   }
+  if (userId === null) return { error: INVITE_ONLY_MESSAGE };
   await createSession(userId);
   redirect(safeNext(str(fd, "next")));
 }
@@ -133,12 +157,14 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd, "identifier", 200).toLowerCase();
   const password = typeof fd.get("password") === "string" ? (fd.get("password") as string) : "";
-  const user = await db.one<{ id: number; password_hash: string }>(
-    "SELECT id, password_hash FROM users WHERE email = $1 OR username = $1",
+  const user = await db.one<{ id: number; password_hash: string; suspended_at: string | null }>(
+    "SELECT id, password_hash, suspended_at FROM users WHERE email = $1 OR username = $1",
     [id],
   );
   if (!user || !verifyPassword(password, user.password_hash))
     return { error: "Incorrect username/email or password." };
+  if (user.suspended_at)
+    return { error: "This account is suspended. Contact an admin if you think this is a mistake." };
   await createSession(user.id);
   redirect(safeNext(str(fd, "next")));
 }
@@ -238,7 +264,7 @@ const SAVED = { ok: "Saved. The change is live." };
 
 /** Record a correction; an admin's own correction is approved on the spot. */
 async function fileCorrection(
-  user: { id: number; is_admin: boolean },
+  user: { id: number; role: Role },
   target: "church" | "schedule",
   targetId: number,
   action: "update" | "delete",
@@ -249,7 +275,7 @@ async function fileCorrection(
     "INSERT INTO corrections (target_type, target_id, action, proposed, reason, submitted_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     [target, targetId, action, JSON.stringify(proposed ?? {}), reason, user.id],
   );
-  if (!user.is_admin || !row) return SENT;
+  if (!isStaff(user.role) || !row) return SENT;
   await tx((t) => applyCorrection(t, row.id, user.id, "Edited by an admin"));
   revalidatePath("/", "layout");
   return SAVED;
@@ -260,7 +286,7 @@ export async function submitChurchCorrection(_: FormState, fd: FormData): Promis
   const user = await requireUser(`/churches/${churchId}/correct`);
   const church = await getChurch(churchId);
   if (!church) return { error: "Church not found." };
-  const reason = str(fd, "reason", 500) || (user.is_admin ? "Edited by an admin" : "");
+  const reason = str(fd, "reason", 500) || (isStaff(user.role) ? "Edited by an admin" : "");
   if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
 
   if (str(fd, "action") === "delete") {
@@ -282,7 +308,7 @@ export async function submitScheduleCorrection(_: FormState, fd: FormData): Prom
   const user = await requireUser(`/schedules/${scheduleId}/correct`);
   const sch = await getSchedule(scheduleId);
   if (!sch) return { error: "That time no longer exists." };
-  const reason = str(fd, "reason", 500) || (user.is_admin ? "Edited by an admin" : "");
+  const reason = str(fd, "reason", 500) || (isStaff(user.role) ? "Edited by an admin" : "");
   if (!reason) return { error: "Please explain the correction so a reviewer can check it." };
 
   if (str(fd, "action") === "delete") {
@@ -384,4 +410,136 @@ export async function reviewCorrection(fd: FormData) {
 
   await tx((t) => applyCorrection(t, id, admin.id, note));
   redirect("/admin");
+}
+
+// ---------- invites ----------
+
+export async function createInvite(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser("/invite");
+  const label = str(fd, "label", 60);
+  const settings = await getSettings();
+  const made = await tx(async (t) => {
+    // Lock the member's row so two quick clicks can't both pass the limit check.
+    const me = await t.one<{ role: Role; invite_limit: number | null }>(
+      "SELECT role, invite_limit FROM users WHERE id = $1 AND suspended_at IS NULL FOR NO KEY UPDATE",
+      [user.id],
+    );
+    if (!me) return false;
+    const open = await t.one<{ n: number }>(
+      "SELECT COUNT(*)::int AS n FROM invites WHERE created_by = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()",
+      [user.id],
+    );
+    if (!canCreateInvite(open?.n ?? 0, inviteAllowance(me.role, me.invite_limit, settings))) return false;
+    await t.run("INSERT INTO invites (token, created_by, label, expires_at) VALUES ($1, $2, $3, $4)", [
+      newInviteToken(),
+      user.id,
+      label,
+      expiryFrom(new Date()),
+    ]);
+    return true;
+  });
+  if (!made)
+    return { error: "You've used all your open invites. Wait for one to be used or expire, or revoke one." };
+  revalidatePath("/invite");
+  return { ok: "Invite link created." };
+}
+
+export async function revokeInvite(fd: FormData): Promise<void> {
+  const user = await requireUser("/invite");
+  const id = Number(fd.get("id"));
+  if (Number.isInteger(id)) {
+    await db.run(
+      "UPDATE invites SET revoked_at = now() WHERE id = $1 AND created_by = $2 AND used_at IS NULL AND revoked_at IS NULL",
+      [id, user.id],
+    );
+  }
+  revalidatePath("/invite");
+}
+
+// ---------- admin: members and settings ----------
+
+type Person = { id: number; role: Role };
+
+async function lockPerson(t: Db, id: number): Promise<Person | undefined> {
+  return t.one<Person>("SELECT id, role FROM users WHERE id = $1 FOR NO KEY UPDATE", [id]);
+}
+
+export async function setSuspended(fd: FormData): Promise<void> {
+  const session = await requireAdmin();
+  const id = Number(fd.get("id"));
+  const suspend = fd.get("suspend") === "1";
+  if (!Number.isInteger(id)) return;
+  await tx(async (t) => {
+    // Actor and target are read fresh; the session's role may be stale.
+    // Same lock order as changeRole: active superadmin rows first, then the target.
+    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR NO KEY UPDATE");
+    const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+    const target = await lockPerson(t, id);
+    if (!actor || !target) return;
+    // The last-active-superadmin guard only matters when suspending.
+    const active = suspend ? await countSuperadmins(t) : Infinity;
+    if (!canSuspend(actor, target, active)) return;
+    if (suspend) {
+      await t.run("UPDATE users SET suspended_at = COALESCE(suspended_at, now()) WHERE id = $1", [id]);
+      await t.run("DELETE FROM sessions WHERE user_id = $1", [id]);
+      await t.run(
+        "UPDATE invites SET revoked_at = now() WHERE created_by = $1 AND used_at IS NULL AND revoked_at IS NULL",
+        [id],
+      );
+    } else {
+      await t.run("UPDATE users SET suspended_at = NULL WHERE id = $1", [id]);
+    }
+  });
+  revalidatePath("/admin/members");
+}
+
+export async function changeRole(fd: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const id = Number(fd.get("id"));
+  const to = fd.get("role");
+  if (!Number.isInteger(id) || !isRole(to)) return;
+  await tx(async (t) => {
+    // Lock the superadmin rows so two demotions can't both see "more than one left".
+    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR NO KEY UPDATE");
+    const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+    const target = await lockPerson(t, id);
+    if (!actor || !target) return;
+    if (!canChangeRole(actor, target, to, await countSuperadmins(t))) return;
+    await t.run("UPDATE users SET role = $1, is_admin = ($1 <> 'user') WHERE id = $2", [to, id]);
+  });
+  revalidatePath("/admin/members");
+}
+
+export async function setInviteLimit(fd: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const id = Number(fd.get("id"));
+  const raw = str(fd, "limit", 10);
+  if (!Number.isInteger(id)) return;
+  let limit: number | null = null;
+  if (raw !== "") {
+    if (!/^\d+$/.test(raw)) return;
+    limit = Number(raw);
+    if (limit > 1000) return;
+  }
+  const actor = await db.one<{ role: Role }>("SELECT role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+  if (!actor || !canSetInviteLimit(actor.role)) return;
+  // Superadmins have no invite limit, so an override would do nothing.
+  await db.run("UPDATE users SET invite_limit = $1 WHERE id = $2 AND role <> 'superadmin'", [limit, id]);
+  revalidatePath("/admin/members");
+}
+
+export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSuperadmin();
+  const actor = await db.one<{ role: Role }>("SELECT role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+  if (!actor || !canEditSettings(actor.role)) return { error: "Only a superadmin can change settings." };
+  const values: number[] = [];
+  for (const key of ["invite_limit_user", "invite_limit_admin"] as const) {
+    const raw = str(fd, key, 10);
+    if (!/^\d+$/.test(raw) || Number(raw) > 1000) return { error: "Enter a whole number from 0 to 1000 for each limit." };
+    values.push(Number(raw));
+  }
+  await setSetting("invite_limit_user", values[0]);
+  await setSetting("invite_limit_admin", values[1]);
+  revalidatePath("/admin/settings");
+  return { ok: "Settings saved." };
 }

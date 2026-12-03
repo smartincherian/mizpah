@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSession } from "@/lib/auth";
-import { FLOW_COOKIE, exchangeCode, upsertGoogleUser, type Flow } from "@/lib/google";
+import { db } from "@/lib/db";
+import { FLOW_COOKIE, exchangeCode, upsertGoogleUser, InviteRequiredError, type Flow } from "@/lib/google";
 
 export async function GET(req: NextRequest) {
   const fail = () => {
@@ -22,9 +23,20 @@ export async function GET(req: NextRequest) {
   try {
     const redirectUri = new URL("/auth/google/callback", req.nextUrl.origin).toString();
     const profile = await exchangeCode(code, redirectUri, flow);
-    const userId = await upsertGoogleUser(profile);
+    const userId = await upsertGoogleUser(profile, typeof flow.invite === "string" ? flow.invite : "");
+    const suspended = await db.one("SELECT 1 FROM users WHERE id = $1 AND suspended_at IS NOT NULL", [userId]);
+    if (suspended) {
+      const res = NextResponse.redirect(new URL("/login?error=suspended", req.url));
+      res.cookies.delete({ name: FLOW_COOKIE, path: "/auth/google" });
+      return res;
+    }
     await createSession(userId);
   } catch (e) {
+    if (e instanceof InviteRequiredError) {
+      const res = NextResponse.redirect(new URL("/login?error=invite", req.url));
+      res.cookies.delete({ name: FLOW_COOKIE, path: "/auth/google" });
+      return res;
+    }
     console.error("Google sign-in failed:", e);
     return fail();
   }

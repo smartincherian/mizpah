@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CorrectScheduleForm } from "@/components/ScheduleForms";
 import { requireUser } from "@/lib/auth";
+import { isStaff } from "@/lib/roles";
 import { getChurch, getSchedule } from "@/lib/data";
 import { DAYS, KIND_LABEL, formatTime } from "@/lib/constants";
 import { getLocale } from "@/lib/locale";
@@ -16,9 +17,9 @@ export default async function CorrectSchedulePage({ params }: PageProps<"/schedu
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <nav aria-label="Breadcrumb" className="text-sm text-ink-soft">
-        <Link href={`/churches/${church.id}`} className="font-bold text-primary hover:underline">{church.name}</Link> / {user.is_admin ? "Edit a time" : "Correct a time"}
+        <Link href={`/churches/${church.id}`} className="font-bold text-primary hover:underline">{church.name}</Link> / {isStaff(user.role) ? "Edit a time" : "Correct a time"}
       </nav>
-      <h1 className="h-display text-[clamp(34px,5vw,48px)]">{user.is_admin ? "Edit a time" : "Correct a time"}</h1>
+      <h1 className="h-display text-[clamp(34px,5vw,48px)]">{isStaff(user.role) ? "Edit a time" : "Correct a time"}</h1>
       <p className="card px-4 py-3 text-lg">
         Listed now: {KIND_LABEL[s.kind]} on {DAYS[s.day_of_week]} at{" "}
         <span className="time font-semibold">
@@ -27,7 +28,7 @@ export default async function CorrectSchedulePage({ params }: PageProps<"/schedu
         </span>
       </p>
       <div className="sheet p-5 sm:p-7">
-        <CorrectScheduleForm schedule={s} churchRite={church.rite} locale={locale} admin={user.is_admin} />
+        <CorrectScheduleForm schedule={s} churchRite={church.rite} locale={locale} admin={isStaff(user.role)} />
       </div>
     </div>
   );

@@ -1,9 +1,9 @@
 /** Full-page link to the Google sign-in route (a Route Handler, so a plain <a>, not <Link>). */
-export function GoogleButton({ next }: { next: string }) {
+export function GoogleButton({ next, invite }: { next: string; invite?: string }) {
   return (
     <>
       <a
-        href={`/auth/google?next=${encodeURIComponent(next)}`}
+        href={`/auth/google?next=${encodeURIComponent(next)}${invite ? `&invite=${encodeURIComponent(invite)}` : ""}`}
         className="flex w-full items-center justify-center gap-3 min-h-12 rounded-full border border-line bg-white px-5 py-3 font-extrabold text-ink transition-colors hover:border-line-strong"
       >
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">

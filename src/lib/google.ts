@@ -1,13 +1,22 @@
 import "server-only";
 import crypto from "node:crypto";
 import { tx } from "./db";
+import { lockOpenInvite, markInviteUsed, noMembersYet } from "./members";
+
+/** Thrown when a new Google account would be created without a valid open invite. */
+export class InviteRequiredError extends Error {
+  constructor() {
+    super("An invite is required to join");
+    this.name = "InviteRequiredError";
+  }
+}
 
 /** Google sign-in (OpenID Connect, authorization code + PKCE). Enabled when both env vars are set. */
 export const googleEnabled = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
 export const FLOW_COOKIE = "mcb_google_flow";
 
-export type Flow = { state: string; nonce: string; verifier: string; next: string };
+export type Flow = { state: string; nonce: string; verifier: string; next: string; invite: string };
 
 const b64url = (buf: Buffer) => buf.toString("base64url");
 export const randomToken = () => b64url(crypto.randomBytes(32));
@@ -76,12 +85,12 @@ function baseUsername(email: string): string {
 }
 
 /** Finds the user for this Google account, linking or creating one as needed. Returns the user id. */
-export async function upsertGoogleUser(p: GoogleProfile): Promise<number> {
+export async function upsertGoogleUser(p: GoogleProfile, invite: string): Promise<number> {
   return tx(async (t) => {
     const bySub = await t.one<{ id: number }>("SELECT id FROM users WHERE google_sub = $1", [p.sub]);
     if (bySub) return bySub.id;
 
-    const byEmail = await t.one<{ id: number }>("SELECT id FROM users WHERE email = $1 FOR UPDATE", [p.email]);
+    const byEmail = await t.one<{ id: number }>("SELECT id FROM users WHERE email = $1 FOR NO KEY UPDATE", [p.email]);
     if (byEmail) {
       // Emails were never verified at sign-up, so Google's verification is the first proof of
       // ownership. Clear the old password and sessions so nobody who pre-registered this
@@ -91,16 +100,24 @@ export async function upsertGoogleUser(p: GoogleProfile): Promise<number> {
       return byEmail.id;
     }
 
+    // Creating a new account: serialise with other sign-ups, then require the first-account
+    // case or a valid open invite.
+    await t.run("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
+    const first = await noMembersYet(t);
+    const inv = first ? undefined : await lockOpenInvite(t, invite);
+    if (!first && !inv) throw new InviteRequiredError();
+
     const base = baseUsername(p.email);
     for (let i = 0; i < 20; i++) {
       const username = i === 0 ? base : `${base}_${crypto.randomInt(100, 10000)}`;
       const taken = await t.one("SELECT 1 FROM users WHERE username = $1", [username]);
       if (taken) continue;
       const row = await t.one<{ id: number }>(
-        `INSERT INTO users (username, email, name, password_hash, google_sub, is_admin)
-         VALUES ($1, $2, $3, '', $4, NOT EXISTS (SELECT 1 FROM users)) RETURNING id`,
-        [username, p.email, p.name, p.sub],
+        `INSERT INTO users (username, email, name, password_hash, google_sub, role, is_admin, invited_by)
+         VALUES ($1, $2, $3, '', $4, $5, $6, $7) RETURNING id`,
+        [username, p.email, p.name, p.sub, first ? "superadmin" : "user", first, inv?.created_by ?? null],
       );
+      if (inv) await markInviteUsed(t, inv.id, row!.id);
       return row!.id;
     }
     throw new Error("Could not pick a username");

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import NearbyFinder from "@/components/NearbyFinder";
+import { getCurrentUser } from "@/lib/auth";
 import { getRecentChurchActivity, nextMassFor } from "@/lib/data";
 import { formatTime, whenAhead } from "@/lib/constants";
 import { seasonFor } from "@/lib/liturgy";
@@ -8,15 +9,11 @@ import { siteOrigin } from "@/lib/site";
 
 type Activity = Awaited<ReturnType<typeof getRecentChurchActivity>>[number];
 
-function plural(n: number, one: string, many = `${one}s`) {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-/** One line per church: "Added this church with 6 times", "Added 3 times", "Corrected the details". */
+/** One line per church. No numbers: nothing about a person's tally is shown to anyone but them. */
 function summary(a: Activity) {
-  if (a.added) return a.times ? `Added this church with ${plural(a.times, "time")}` : "Added this church";
-  if (a.times) return `Added ${plural(a.times, "time")}${a.fixes ? ` and ${plural(a.fixes, "correction")}` : ""}`;
-  return a.fixes > 1 ? `Made ${plural(a.fixes, "correction")}` : "Corrected the details";
+  if (a.added) return a.times ? "Added this church and times" : "Added this church";
+  if (a.times) return a.fixes ? "Added times and corrections" : "Added times";
+  return "Corrected the details";
 }
 
 function tone(a: Activity) {
@@ -41,7 +38,7 @@ function ago(iso: string) {
 
 export default async function Home() {
   const season = seasonFor();
-  const [locale, site, feed] = await Promise.all([getLocale(), siteOrigin(), getRecentChurchActivity(6)]);
+  const [locale, site, feed, user] = await Promise.all([getLocale(), siteOrigin(), getRecentChurchActivity(6), getCurrentUser()]);
   const nextMass = await nextMassFor(feed);
   return (
     <div className="flex flex-col gap-10">
@@ -51,7 +48,7 @@ export default async function Home() {
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 className="h-section">Shared by the community</h2>
-            <Link href="/contributors" className="link text-[0.95rem]">See all</Link>
+            <Link href="/community" className="link text-[0.95rem]">See all</Link>
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
             {feed.map((f) => (
@@ -75,12 +72,18 @@ export default async function Home() {
                 })()}
                 <p className="text-[0.95rem] text-ink-soft">{summary(f)}</p>
                 <div className="mt-auto flex items-center gap-2 pt-1 text-sm text-ink-soft">
-                  <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-[0.7rem] font-extrabold ${tone(f)}`}>
-                    {initials(f.name)}
-                  </span>
-                  <span className="min-w-0 truncate">
-                    <Link href={`/u/${f.username}`} className="font-bold text-ink hover:underline">{f.name}</Link>, {ago(f.last_at).toLowerCase()}
-                  </span>
+                  {user && f.username && f.name ? (
+                    <>
+                      <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-[0.7rem] font-extrabold ${tone(f)}`}>
+                        {initials(f.name)}
+                      </span>
+                      <span className="min-w-0 truncate">
+                        <Link href={`/u/${f.username}`} className="font-bold text-ink hover:underline">{f.name}</Link>, {ago(f.last_at).toLowerCase()}
+                      </span>
+                    </>
+                  ) : (
+                    <span>{ago(f.last_at)}</span>
+                  )}
                 </div>
               </article>
             ))}

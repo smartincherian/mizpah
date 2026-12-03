@@ -56,6 +56,7 @@ export type PublicUser = {
   bio: string;
   parish: string;
   created_at: string;
+  suspended_at: string | null;
 };
 
 /** Cached per request: generateMetadata and the page both load the church. */
@@ -182,7 +183,7 @@ export async function findNearby(opts: {
 
 /** Cached per request: generateMetadata and the page both load the profile. */
 export const getUserByUsername = cache((username: string) =>
-  db.one<PublicUser>("SELECT id, username, name, bio, parish, created_at FROM users WHERE username = lower($1)", [username]),
+  db.one<PublicUser>("SELECT id, username, name, bio, parish, created_at, suspended_at FROM users WHERE username = lower($1)", [username]),
 );
 
 export function getUserContributions(userId: number) {
@@ -222,15 +223,6 @@ export async function getUserStats(userId: number) {
   };
 }
 
-export function getLeaderboard(limit = 50) {
-  return db.all<{ username: string; name: string; parish: string; points: number; total: number }>(
-    `SELECT u.username, u.name, u.parish, SUM(c.points)::bigint AS points, COUNT(c.id) AS total
-     FROM contributions c JOIN users u ON u.id = c.user_id
-     GROUP BY u.id ORDER BY points DESC, total DESC LIMIT $1`,
-    [limit],
-  );
-}
-
 export function getCorrectionsByUser(userId: number) {
   return db.all<Correction>("SELECT * FROM corrections WHERE submitted_by = $1 ORDER BY created_at DESC LIMIT 50", [userId]);
 }
@@ -248,7 +240,7 @@ export async function countPendingCorrections() {
 }
 
 export async function getUsernameById(id: number) {
-  return db.one<{ username: string; name: string }>("SELECT username, name FROM users WHERE id = $1", [id]);
+  return db.one<{ username: string; name: string }>("SELECT username, name FROM users WHERE id = $1 AND suspended_at IS NULL", [id]);
 }
 
 /**
@@ -261,8 +253,8 @@ export function getRecentChurchActivity(limit = 6) {
     church_name: string;
     city: string;
     timezone: string;
-    username: string;
-    name: string;
+    username: string | null;
+    name: string | null;
     last_at: string;
     added: boolean;
     times: number;
@@ -282,7 +274,7 @@ export function getRecentChurchActivity(limit = 6) {
             l.last_at, l.added, l.times, l.fixes
      FROM latest l
      JOIN churches ch ON ch.id = l.church_id
-     JOIN users u ON u.id = l.user_id
+     LEFT JOIN users u ON u.id = l.user_id AND u.suspended_at IS NULL
      ORDER BY l.last_at DESC LIMIT $1`,
     [limit],
   );

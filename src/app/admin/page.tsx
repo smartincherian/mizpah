@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { reviewCorrection } from "@/lib/actions";
+import AdminNav from "@/components/AdminNav";
 import { requireAdmin } from "@/lib/auth";
 import { getChurch, getPendingCorrections, getSchedule } from "@/lib/data";
 import { DAYS, KIND_LABEL, RITE_LABEL, formatTime, type Kind, type Rite } from "@/lib/constants";
@@ -16,7 +17,7 @@ function show(key: string, v: unknown): string {
 }
 
 export default async function AdminPage() {
-  await requireAdmin();
+  const me = await requireAdmin();
   const pending = await Promise.all(
     (await getPendingCorrections()).map(async (c) => {
       const target =
@@ -33,6 +34,7 @@ export default async function AdminPage() {
 
   return (
     <div className="max-w-4xl space-y-6">
+      <AdminNav role={me.role} current="corrections" />
       <h1 className="h-display text-[clamp(34px,5vw,48px)]">Review corrections</h1>
       {pending.length === 0 && <p className="card p-5 text-ink-soft">Nothing to review. You&apos;re all caught up.</p>}
       <ul className="space-y-4">

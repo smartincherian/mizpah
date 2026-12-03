@@ -1,12 +1,16 @@
 # MyCatholicBuddy
 
-A worldwide Catholic community web app for sharing **Holy Mass, Confession and Eucharistic Adoration** timings and church locations.
+A web app for Catholics worldwide, for sharing **Holy Mass, Confession and Eucharistic Adoration** timings and church locations.
 
-## Features (phase 1)
+## Features
+- **Invite-only joining**: new members join through an invite link (`/invite` to create, share and revoke; `/join/<token>`), for both password and Google sign-up. How many open links each role may hold is set by the superadmin.
+- **Roles**: `superadmin`, `admin` and `user`. The first account created in an empty database becomes the superadmin. Admins review corrections and suspend members; only the superadmin changes roles and settings. The last active superadmin is protected.
+- **Members-only community**: `/community` and profiles at `/u/<username>` need a login. Points are private to each member.
+- **Admin area**: `/admin` (review corrections), `/admin/members` (members, suspend, roles) and `/admin/settings` (invite limits, superadmin only).
+- **About page** at `/about`: the meaning of the name Mizpah and the disclaimer. Public.
 - **Find nearby**: use your location or search a place, then filter by Mass / Confession / Adoration, day and distance. Results show on a map with directions.
 - **Add churches**: pin the church on the map, then add its timings for one or several days at once.
-- **Public profiles** at `/u/<username>` with name, parish, bio and contribution history.
-- **Contributions & points**: adding a church = 10, each timing = 5, each approved correction = 5. See `/contributors`.
+- **Contributions & points**: adding a church = 10, each timing = 5, each approved correction = 5. Points are visible only to their owner.
 - **Works worldwide**: each church stores its time zone (computed offline from its map pin), so "Today" and "next Mass" are right wherever the church is. Times and distances follow the visitor's locale (24-hour clock, km or miles).
 - **Rites**: churches and individual times carry a rite (Latin, Syro-Malabar, Maronite, Ukrainian Greek Catholic and more), with a rite filter in search.
 - **Liturgical colours**: the site accent follows the liturgical season (green, violet, rose, white/gold, red).
@@ -21,8 +25,14 @@ A worldwide Catholic community web app for sharing **Holy Mass, Confession and E
 ```bash
 npm install
 npm run dev        # http://localhost:3000
+npm test           # unit tests (node --test)
 ```
-**The first account you register becomes the admin.**
+**The first account you register in an empty database becomes the superadmin**; everyone after needs an invite.
+
+To develop against a local database instead of production, set `DATABASE_URL` on the command line. It overrides `.env.local`, so you never test against production by accident:
+```bash
+DATABASE_URL=postgres://user@localhost:5432/mizpah_dev npm run dev
+```
 
 ## Notes for production
 Hosted on Vercel at https://mycatholicbuddy.vercel.app with a Neon Postgres database. For local development run `vercel env pull .env.local --yes` to get `DATABASE_URL`, then `npm run dev`.

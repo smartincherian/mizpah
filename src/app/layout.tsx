@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import NavTabs from "@/components/NavTabs";
 import { getCurrentUser } from "@/lib/auth";
+import { isStaff } from "@/lib/roles";
 import { countPendingCorrections } from "@/lib/data";
 import { logout } from "@/lib/actions";
 import { seasonFor } from "@/lib/liturgy";
@@ -62,10 +63,10 @@ async function Account() {
 async function AccountExtras() {
   const user = await getCurrentUser();
   if (!user) return null;
-  const pending = user.is_admin ? await countPendingCorrections() : 0;
+  const pending = isStaff(user.role) ? await countPendingCorrections() : 0;
   return (
     <div className="ml-auto flex flex-none items-center gap-4 pr-3 pl-4 text-[0.95rem] font-bold text-ink-soft sm:pr-0">
-      {!!user.is_admin && (
+      {isStaff(user.role) && (
         <Link href="/admin" className="flex items-center gap-1.5 hover:text-ink">
           Review
           {pending > 0 && (
@@ -73,6 +74,9 @@ async function AccountExtras() {
           )}
         </Link>
       )}
+      <Link href="/invite" className="hover:text-ink">
+        Invite
+      </Link>
       <form action={logout}>
         <button className="font-bold hover:text-ink">Log out</button>
       </form>
@@ -123,6 +127,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-6 text-sm text-ink-soft">
             <p>Times are shared by fellow parishioners. If something has changed, open the church and suggest a correction.</p>
             <p>Place search © OpenStreetMap contributors.</p>
+            <p className="w-full">
+              <Link href="/about" className="font-bold hover:text-ink">About</Link>
+              {" · "}An independent initiative by lay Catholics. Not an official website of the Catholic Church or any diocese.
+            </p>
           </div>
         </footer>
       </body>
