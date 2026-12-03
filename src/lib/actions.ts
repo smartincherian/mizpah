@@ -119,6 +119,8 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
 
   const invite = str(fd, "invite", 200);
+  // Hash before taking the users table lock: scrypt is slow and synchronous.
+  const passwordHash = hashPassword(password);
   let userId: number | null;
   try {
     userId = await tx(async (t) => {
@@ -129,7 +131,7 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
         const row = await t.one<{ id: number }>(
           `INSERT INTO users (username, email, name, password_hash, role, is_admin)
            VALUES ($1, $2, $3, $4, 'superadmin', TRUE) RETURNING id`,
-          [username, email, name, hashPassword(password)],
+          [username, email, name, passwordHash],
         );
         return row!.id;
       }
@@ -138,7 +140,7 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
       const row = await t.one<{ id: number }>(
         `INSERT INTO users (username, email, name, password_hash, role, is_admin, invited_by)
          VALUES ($1, $2, $3, $4, 'user', FALSE, $5) RETURNING id`,
-        [username, email, name, hashPassword(password), inv.created_by],
+        [username, email, name, passwordHash, inv.created_by],
       );
       await markInviteUsed(t, inv.id, row!.id);
       return row!.id;
@@ -419,7 +421,7 @@ export async function createInvite(_: FormState, fd: FormData): Promise<FormStat
   const made = await tx(async (t) => {
     // Lock the member's row so two quick clicks can't both pass the limit check.
     const me = await t.one<{ role: Role; invite_limit: number | null }>(
-      "SELECT role, invite_limit FROM users WHERE id = $1 AND suspended_at IS NULL FOR UPDATE",
+      "SELECT role, invite_limit FROM users WHERE id = $1 AND suspended_at IS NULL FOR NO KEY UPDATE",
       [user.id],
     );
     if (!me) return false;
@@ -459,7 +461,7 @@ export async function revokeInvite(fd: FormData): Promise<void> {
 type Person = { id: number; role: Role };
 
 async function lockPerson(t: Db, id: number): Promise<Person | undefined> {
-  return t.one<Person>("SELECT id, role FROM users WHERE id = $1 FOR UPDATE", [id]);
+  return t.one<Person>("SELECT id, role FROM users WHERE id = $1 FOR NO KEY UPDATE", [id]);
 }
 
 export async function setSuspended(fd: FormData): Promise<void> {
@@ -470,7 +472,7 @@ export async function setSuspended(fd: FormData): Promise<void> {
   await tx(async (t) => {
     // Actor and target are read fresh; the session's role may be stale.
     // Same lock order as changeRole: active superadmin rows first, then the target.
-    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR UPDATE");
+    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR NO KEY UPDATE");
     const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
     const target = await lockPerson(t, id);
     if (!actor || !target) return;
@@ -498,7 +500,7 @@ export async function changeRole(fd: FormData): Promise<void> {
   if (!Number.isInteger(id) || !isRole(to)) return;
   await tx(async (t) => {
     // Lock the superadmin rows so two demotions can't both see "more than one left".
-    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR UPDATE");
+    await t.run("SELECT id FROM users WHERE role = 'superadmin' AND suspended_at IS NULL ORDER BY id FOR NO KEY UPDATE");
     const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
     const target = await lockPerson(t, id);
     if (!actor || !target) return;

@@ -9,15 +9,11 @@ import { siteOrigin } from "@/lib/site";
 
 type Activity = Awaited<ReturnType<typeof getRecentChurchActivity>>[number];
 
-function plural(n: number, one: string, many = `${one}s`) {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-/** One line per church: "Added this church with 6 times", "Added 3 times", "Corrected the details". */
+/** One line per church. No numbers: nothing about a person's tally is shown to anyone but them. */
 function summary(a: Activity) {
-  if (a.added) return a.times ? `Added this church with ${plural(a.times, "time")}` : "Added this church";
-  if (a.times) return `Added ${plural(a.times, "time")}${a.fixes ? ` and ${plural(a.fixes, "correction")}` : ""}`;
-  return a.fixes > 1 ? `Made ${plural(a.fixes, "correction")}` : "Corrected the details";
+  if (a.added) return a.times ? "Added this church and times" : "Added this church";
+  if (a.times) return a.fixes ? "Added times and corrections" : "Added times";
+  return "Corrected the details";
 }
 
 function tone(a: Activity) {
@@ -76,7 +72,7 @@ export default async function Home() {
                 })()}
                 <p className="text-[0.95rem] text-ink-soft">{summary(f)}</p>
                 <div className="mt-auto flex items-center gap-2 pt-1 text-sm text-ink-soft">
-                  {user ? (
+                  {user && f.username && f.name ? (
                     <>
                       <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-[0.7rem] font-extrabold ${tone(f)}`}>
                         {initials(f.name)}

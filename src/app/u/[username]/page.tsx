@@ -32,7 +32,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     getLocale(),
   ]);
   const myCorrections = isMe ? await getCorrectionsByUser(profile.id) : [];
-  // Others see only which churches this member helped with: no kinds, counts or points.
+  // Others see only which churches this member helped with and what they did (descriptions): no numbers or points.
   const helped = [...new Map(contributions.filter((c) => c.church_id).map((c) => [c.church_id, c])).values()];
   const date = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString(locale, opts);
 

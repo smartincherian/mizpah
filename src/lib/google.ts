@@ -90,7 +90,7 @@ export async function upsertGoogleUser(p: GoogleProfile, invite: string): Promis
     const bySub = await t.one<{ id: number }>("SELECT id FROM users WHERE google_sub = $1", [p.sub]);
     if (bySub) return bySub.id;
 
-    const byEmail = await t.one<{ id: number }>("SELECT id FROM users WHERE email = $1 FOR UPDATE", [p.email]);
+    const byEmail = await t.one<{ id: number }>("SELECT id FROM users WHERE email = $1 FOR NO KEY UPDATE", [p.email]);
     if (byEmail) {
       // Emails were never verified at sign-up, so Google's verification is the first proof of
       // ownership. Clear the old password and sessions so nobody who pre-registered this

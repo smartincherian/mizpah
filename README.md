@@ -1,6 +1,6 @@
 # MyCatholicBuddy
 
-A worldwide Catholic community web app for sharing **Holy Mass, Confession and Eucharistic Adoration** timings and church locations.
+A web app for Catholics worldwide, for sharing **Holy Mass, Confession and Eucharistic Adoration** timings and church locations.
 
 ## Features
 - **Invite-only joining**: new members join through an invite link (`/invite` to create, share and revoke; `/join/<token>`), for both password and Google sign-up. How many open links each role may hold is set by the superadmin.

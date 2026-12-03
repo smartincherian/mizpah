@@ -240,7 +240,7 @@ export async function countPendingCorrections() {
 }
 
 export async function getUsernameById(id: number) {
-  return db.one<{ username: string; name: string }>("SELECT username, name FROM users WHERE id = $1", [id]);
+  return db.one<{ username: string; name: string }>("SELECT username, name FROM users WHERE id = $1 AND suspended_at IS NULL", [id]);
 }
 
 /**
@@ -253,8 +253,8 @@ export function getRecentChurchActivity(limit = 6) {
     church_name: string;
     city: string;
     timezone: string;
-    username: string;
-    name: string;
+    username: string | null;
+    name: string | null;
     last_at: string;
     added: boolean;
     times: number;
@@ -274,7 +274,7 @@ export function getRecentChurchActivity(limit = 6) {
             l.last_at, l.added, l.times, l.fixes
      FROM latest l
      JOIN churches ch ON ch.id = l.church_id
-     JOIN users u ON u.id = l.user_id
+     LEFT JOIN users u ON u.id = l.user_id AND u.suspended_at IS NULL
      ORDER BY l.last_at DESC LIMIT $1`,
     [limit],
   );
