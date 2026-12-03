@@ -1,6 +1,7 @@
 import "server-only";
 import { db, type Db } from "./db";
 import { inviteStatus } from "./invites";
+import type { Role } from "./roles";
 
 export const INVITE_ONLY_MESSAGE = "Mizpah is invite-only for now. Ask a Catholic friend for an invite.";
 
@@ -63,4 +64,34 @@ export async function getInviteByToken(token: string): Promise<(Invite & { invit
      WHERE i.token = $1`,
     [token],
   );
+}
+
+export type MemberRow = {
+  id: number;
+  username: string;
+  name: string;
+  role: Role;
+  suspended_at: string | null;
+  invite_limit: number | null;
+  invited_by_username: string | null;
+  created_at: string;
+};
+
+/** Members for the admin list, newest first. Never selects email. */
+export async function listMembers(q: string): Promise<MemberRow[]> {
+  const term = q.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
+  return db.all<MemberRow>(
+    `SELECT u.id, u.username, u.name, u.role, u.suspended_at, u.invite_limit, u.created_at,
+            i.username AS invited_by_username
+     FROM users u LEFT JOIN users i ON i.id = u.invited_by
+     WHERE $1 = '' OR u.name ILIKE '%' || $1 || '%' OR u.username ILIKE '%' || $1 || '%'
+     ORDER BY u.created_at DESC, u.id DESC
+     LIMIT 200`,
+    [term],
+  );
+}
+
+export async function countSuperadmins(t: Db = db): Promise<number> {
+  const r = await t.one<{ n: number }>("SELECT COUNT(*)::int AS n FROM users WHERE role = 'superadmin'");
+  return r?.n ?? 0;
 }

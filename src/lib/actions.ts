@@ -3,20 +3,21 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, tx, type Db } from "./db";
-import { isStaff, type Role } from "./roles";
+import { canChangeRole, canEditSettings, canSetInviteLimit, canSuspend, isRole, isStaff, type Role } from "./roles";
 import {
   createSession,
   destroySession,
   hashPassword,
   requireAdmin,
+  requireSuperadmin,
   requireUser,
   verifyPassword,
 } from "./auth";
 import { KINDS, KIND_LABEL, DAYS, POINTS, isRite, type Kind, type Rite } from "./constants";
 import { timezoneFor } from "./tz";
 import { getChurch, getSchedule } from "./data";
-import { getSettings } from "./settings";
-import { INVITE_ONLY_MESSAGE, lockOpenInvite, markInviteUsed, noMembersYet } from "./members";
+import { getSettings, setSetting } from "./settings";
+import { INVITE_ONLY_MESSAGE, countSuperadmins, lockOpenInvite, markInviteUsed, noMembersYet } from "./members";
 import { canCreateInvite, expiryFrom, inviteAllowance, newInviteToken } from "./invites";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -451,4 +452,86 @@ export async function revokeInvite(fd: FormData): Promise<void> {
     );
   }
   revalidatePath("/invite");
+}
+
+// ---------- admin: members and settings ----------
+
+type Person = { id: number; role: Role };
+
+async function lockPerson(t: Db, id: number): Promise<Person | undefined> {
+  return t.one<Person>("SELECT id, role FROM users WHERE id = $1 FOR UPDATE", [id]);
+}
+
+export async function setSuspended(fd: FormData): Promise<void> {
+  const session = await requireAdmin();
+  const id = Number(fd.get("id"));
+  const suspend = fd.get("suspend") === "1";
+  if (!Number.isInteger(id)) return;
+  await tx(async (t) => {
+    // Actor and target are read fresh; the session's role may be stale.
+    const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+    const target = await lockPerson(t, id);
+    if (!actor || !target || !canSuspend(actor, target)) return;
+    if (suspend) {
+      await t.run("UPDATE users SET suspended_at = COALESCE(suspended_at, now()) WHERE id = $1", [id]);
+      await t.run("DELETE FROM sessions WHERE user_id = $1", [id]);
+      await t.run(
+        "UPDATE invites SET revoked_at = now() WHERE created_by = $1 AND used_at IS NULL AND revoked_at IS NULL",
+        [id],
+      );
+    } else {
+      await t.run("UPDATE users SET suspended_at = NULL WHERE id = $1", [id]);
+    }
+  });
+  revalidatePath("/admin/members");
+}
+
+export async function changeRole(fd: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const id = Number(fd.get("id"));
+  const to = fd.get("role");
+  if (!Number.isInteger(id) || !isRole(to)) return;
+  await tx(async (t) => {
+    // Lock the superadmin rows so two demotions can't both see "more than one left".
+    await t.run("SELECT id FROM users WHERE role = 'superadmin' ORDER BY id FOR UPDATE");
+    const actor = await t.one<Person>("SELECT id, role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+    const target = await lockPerson(t, id);
+    if (!actor || !target) return;
+    if (!canChangeRole(actor, target, to, await countSuperadmins(t))) return;
+    await t.run("UPDATE users SET role = $1, is_admin = ($1 <> 'user') WHERE id = $2", [to, id]);
+  });
+  revalidatePath("/admin/members");
+}
+
+export async function setInviteLimit(fd: FormData): Promise<void> {
+  const session = await requireSuperadmin();
+  const id = Number(fd.get("id"));
+  const raw = str(fd, "limit", 10);
+  if (!Number.isInteger(id)) return;
+  let limit: number | null = null;
+  if (raw !== "") {
+    if (!/^\d+$/.test(raw)) return;
+    limit = Number(raw);
+    if (limit > 1000) return;
+  }
+  const actor = await db.one<{ role: Role }>("SELECT role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+  if (!actor || !canSetInviteLimit(actor.role)) return;
+  await db.run("UPDATE users SET invite_limit = $1 WHERE id = $2", [limit, id]);
+  revalidatePath("/admin/members");
+}
+
+export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSuperadmin();
+  const actor = await db.one<{ role: Role }>("SELECT role FROM users WHERE id = $1 AND suspended_at IS NULL", [session.id]);
+  if (!actor || !canEditSettings(actor.role)) return { error: "Only a superadmin can change settings." };
+  const values: number[] = [];
+  for (const key of ["invite_limit_user", "invite_limit_admin"] as const) {
+    const raw = str(fd, key, 10);
+    if (!/^\d+$/.test(raw) || Number(raw) > 1000) return { error: "Enter a whole number from 0 to 1000 for each limit." };
+    values.push(Number(raw));
+  }
+  await setSetting("invite_limit_user", values[0]);
+  await setSetting("invite_limit_admin", values[1]);
+  revalidatePath("/admin/settings");
+  return { ok: "Settings saved." };
 }
