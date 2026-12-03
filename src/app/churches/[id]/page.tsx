@@ -33,7 +33,7 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
     siteOrigin(),
   ]);
   if (!church) notFound();
-  const addedBy = church.created_by ? await getUsernameById(church.created_by) : undefined;
+  const addedBy = user && church.created_by ? await getUsernameById(church.created_by) : undefined;
   const now = nowIn(church.timezone || "UTC");
 
   // Start the week on today so the next few days read first.

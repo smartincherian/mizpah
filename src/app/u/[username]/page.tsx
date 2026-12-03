@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { MembersOnly } from "@/components/MembersOnly";
 import { getCurrentUser } from "@/lib/auth";
+import { isStaff } from "@/lib/roles";
 import { getCorrectionsByUser, getUserByUsername, getUserContributions, getUserStats } from "@/lib/data";
 import { getLocale } from "@/lib/locale";
 
-export async function generateMetadata({ params }: PageProps<"/u/[username]">) {
-  const u = await getUserByUsername((await params).username);
-  return { title: u ? `${u.name} (@${u.username})` : "Profile" };
-}
+export const metadata: Metadata = { title: "Profile", robots: { index: false, follow: false } };
 
 const KIND_WORD: Record<string, string> = {
   church_added: "Church",
@@ -20,16 +20,20 @@ function plural(n: number, one: string, many = `${one}s`) {
 }
 
 export default async function ProfilePage({ params }: PageProps<"/u/[username]">) {
-  const profile = await getUserByUsername((await params).username);
-  if (!profile) notFound();
-  const [stats, contributions, me, locale] = await Promise.all([
-    getUserStats(profile.id),
+  const { username } = await params;
+  const me = await getCurrentUser();
+  if (!me) return <MembersOnly next={`/u/${username}`} />;
+  const profile = await getUserByUsername(username);
+  if (!profile || (profile.suspended_at && !isStaff(me.role))) notFound();
+  const isMe = me.id === profile.id;
+  const [stats, contributions, locale] = await Promise.all([
+    isMe ? getUserStats(profile.id) : Promise.resolve({ points: 0, total: 0, churches: 0, schedules: 0, corrections: 0 }),
     getUserContributions(profile.id),
-    getCurrentUser(),
     getLocale(),
   ]);
-  const isMe = me?.id === profile.id;
   const myCorrections = isMe ? await getCorrectionsByUser(profile.id) : [];
+  // Others see only which churches this member helped with: no kinds, counts or points.
+  const helped = [...new Map(contributions.filter((c) => c.church_id).map((c) => [c.church_id, c])).values()];
   const date = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString(locale, opts);
 
   const parts = [
@@ -52,16 +56,21 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           {isMe && <Link href="/me" className="btn-quiet">Edit profile</Link>}
         </div>
         {profile.bio && <p className="max-w-prose whitespace-pre-line">{profile.bio}</p>}
-        <p className="text-lg">
-          <span className="time font-display text-3xl font-extrabold" style={{ color: "var(--color-primary)" }}>{stats.points}</span>{" "}
-          points
-          {parts.length > 0 ? <> from {parts.join(", ").replace(/, ([^,]*)$/, " and $1")}.</> : "."}{" "}
-          <span className="text-ink-soft">Joined {date(profile.created_at, { month: "long", year: "numeric" })}.</span>
-        </p>
+        {isMe ? (
+          <p className="text-lg">
+            <span className="time font-display text-3xl font-extrabold" style={{ color: "var(--color-primary)" }}>{stats.points}</span>{" "}
+            points
+            {parts.length > 0 ? <> from {parts.join(", ").replace(/, ([^,]*)$/, " and $1")}.</> : "."}{" "}
+            <span className="text-ink-soft">Joined {date(profile.created_at, { month: "long", year: "numeric" })}.</span>
+          </p>
+        ) : (
+          <p className="text-ink-soft">Joined {date(profile.created_at, { month: "long", year: "numeric" })}.</p>
+        )}
       </header>
 
-      <section className="space-y-3">
-        <h2 className="h-section">Contributions</h2>
+      {isMe ? (
+        <section className="space-y-3">
+          <h2 className="h-section">Contributions</h2>
         {contributions.length === 0 ? (
           <p className="card p-5 text-ink-soft">
             {isMe ? (
@@ -86,7 +95,24 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
             ))}
           </ul>
         )}
-      </section>
+        </section>
+      ) : (
+        <section className="space-y-3">
+          <h2 className="h-section">Churches they&apos;ve helped with</h2>
+          {helped.length === 0 ? (
+            <p className="card p-5 text-ink-soft">Nothing yet.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {helped.map((c) => (
+                <li key={c.id} className="card px-4 py-3">
+                  <Link href={`/churches/${c.church_id}`} className="font-bold hover:underline">{c.church_name ?? c.description}</Link>
+                  {c.church_name && c.description !== c.church_name && <span className="block text-sm text-ink-soft">{c.description}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {isMe && (
         <section className="space-y-3">

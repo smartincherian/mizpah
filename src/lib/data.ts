@@ -56,6 +56,7 @@ export type PublicUser = {
   bio: string;
   parish: string;
   created_at: string;
+  suspended_at: string | null;
 };
 
 /** Cached per request: generateMetadata and the page both load the church. */
@@ -182,7 +183,7 @@ export async function findNearby(opts: {
 
 /** Cached per request: generateMetadata and the page both load the profile. */
 export const getUserByUsername = cache((username: string) =>
-  db.one<PublicUser>("SELECT id, username, name, bio, parish, created_at FROM users WHERE username = lower($1)", [username]),
+  db.one<PublicUser>("SELECT id, username, name, bio, parish, created_at, suspended_at FROM users WHERE username = lower($1)", [username]),
 );
 
 export function getUserContributions(userId: number) {
@@ -220,15 +221,6 @@ export async function getUserStats(userId: number) {
     schedules: row.schedules,
     corrections: row.corrections,
   };
-}
-
-export function getLeaderboard(limit = 50) {
-  return db.all<{ username: string; name: string; parish: string; points: number; total: number }>(
-    `SELECT u.username, u.name, u.parish, SUM(c.points)::bigint AS points, COUNT(c.id) AS total
-     FROM contributions c JOIN users u ON u.id = c.user_id
-     GROUP BY u.id ORDER BY points DESC, total DESC LIMIT $1`,
-    [limit],
-  );
 }
 
 export function getCorrectionsByUser(userId: number) {

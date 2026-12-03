@@ -7,7 +7,7 @@ const TABS = [
   { href: "/", label: "Nearby", match: (p: string) => p === "/" },
   { href: "/churches", label: "Churches", match: (p: string) => p.startsWith("/churches") || p.startsWith("/schedules") },
   { href: "/dioceses", label: "Dioceses", match: (p: string) => p.startsWith("/dioceses") },
-  { href: "/contributors", label: "Community", match: (p: string) => p.startsWith("/contributors") || p.startsWith("/u/") },
+  { href: "/community", label: "Community", match: (p: string) => p.startsWith("/community") || p.startsWith("/u/") || p.startsWith("/invite") },
 ];
 
 /** The main tab row under the header, underlining the current section. */
