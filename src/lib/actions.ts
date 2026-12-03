@@ -15,6 +15,8 @@ import {
 import { KINDS, KIND_LABEL, DAYS, POINTS, isRite, type Kind, type Rite } from "./constants";
 import { timezoneFor } from "./tz";
 import { getChurch, getSchedule } from "./data";
+import { getSettings } from "./settings";
+import { canCreateInvite, expiryFrom, inviteAllowance, newInviteToken } from "./invites";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -389,4 +391,48 @@ export async function reviewCorrection(fd: FormData) {
 
   await tx((t) => applyCorrection(t, id, admin.id, note));
   redirect("/admin");
+}
+
+// ---------- invites ----------
+
+export async function createInvite(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser("/invite");
+  const label = str(fd, "label", 60);
+  const settings = await getSettings();
+  const made = await tx(async (t) => {
+    // Lock the member's row so two quick clicks can't both pass the limit check.
+    const me = await t.one<{ role: Role; invite_limit: number | null }>(
+      "SELECT role, invite_limit FROM users WHERE id = $1 AND suspended_at IS NULL FOR UPDATE",
+      [user.id],
+    );
+    if (!me) return false;
+    const open = await t.one<{ n: number }>(
+      "SELECT COUNT(*)::int AS n FROM invites WHERE created_by = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()",
+      [user.id],
+    );
+    if (!canCreateInvite(open?.n ?? 0, inviteAllowance(me.role, me.invite_limit, settings))) return false;
+    await t.run("INSERT INTO invites (token, created_by, label, expires_at) VALUES ($1, $2, $3, $4)", [
+      newInviteToken(),
+      user.id,
+      label,
+      expiryFrom(new Date()),
+    ]);
+    return true;
+  });
+  if (!made)
+    return { error: "You've used all your open invites. Wait for one to be used or expire, or revoke one." };
+  revalidatePath("/invite");
+  return { ok: "Invite link created." };
+}
+
+export async function revokeInvite(fd: FormData): Promise<void> {
+  const user = await requireUser("/invite");
+  const id = Number(fd.get("id"));
+  if (Number.isInteger(id)) {
+    await db.run(
+      "UPDATE invites SET revoked_at = now() WHERE id = $1 AND created_by = $2 AND used_at IS NULL AND revoked_at IS NULL",
+      [id, user.id],
+    );
+  }
+  revalidatePath("/invite");
 }

@@ -74,6 +74,9 @@ async function AccountExtras() {
           )}
         </Link>
       )}
+      <Link href="/invite" className="hover:text-ink">
+        Invite
+      </Link>
       <form action={logout}>
         <button className="font-bold hover:text-ink">Log out</button>
       </form>
