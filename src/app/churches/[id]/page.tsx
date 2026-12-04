@@ -115,6 +115,13 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
               <p>{church.address}</p>
               <DistanceFromYou lat={church.lat} lng={church.lng} locale={locale} />
             </div>
+            {(!church.verified || church.location_quality === "approximate") && (
+              <p className="hint">
+                {!church.verified && "Listed from the diocese's website and not yet checked by a member. "}
+                {church.location_quality === "approximate" && "The map pin is approximate. "}
+                <Link href={`/churches/${id}/correct`} className="link">Know this church? Help fix it</Link>
+              </p>
+            )}
             <div className="mt-1 flex flex-wrap gap-2">
               <a href={directions} target="_blank" rel="noreferrer" className="btn">
                 {ARROW}
@@ -198,6 +205,13 @@ export default async function ChurchPage({ params }: PageProps<"/churches/[id]">
                 {addedBy ? (
                   <>
                     Added by <Link href={`/u/${addedBy.username}`} className="link">@{addedBy.username}</Link>
+                  </>
+                ) : church.source_url ? (
+                  <>
+                    Listed from{" "}
+                    <a href={church.source_url} target="_blank" rel="noreferrer" className="link">
+                      {church.diocese || church.source}
+                    </a>
                   </>
                 ) : null}
               </span>

@@ -66,6 +66,15 @@ CREATE TABLE IF NOT EXISTS churches (
 CREATE INDEX IF NOT EXISTS idx_churches_latlng ON churches(lat, lng);
 ALTER TABLE churches ADD COLUMN IF NOT EXISTS diocese TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_churches_diocese ON churches(lower(diocese));
+-- Bulk-imported churches (scripts/import-churches) record where they came from and stay
+-- unverified until a correction to them is approved. Churches people add are verified.
+ALTER TABLE churches ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT '';
+ALTER TABLE churches ADD COLUMN IF NOT EXISTS source_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE churches ADD COLUMN IF NOT EXISTS source_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE churches ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE churches ADD COLUMN IF NOT EXISTS location_quality TEXT NOT NULL DEFAULT 'exact'
+  CHECK (location_quality IN ('exact','approximate'));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_churches_source ON churches(source, source_id) WHERE source <> '';
 
 CREATE TABLE IF NOT EXISTS schedules (
   id SERIAL PRIMARY KEY,

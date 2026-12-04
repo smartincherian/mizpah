@@ -35,6 +35,13 @@ export default function AboutPage() {
 
       <p>We are projecting only one: Jesus.</p>
 
+      <h2 className="h-section">Where the church list comes from</h2>
+      <p>
+        Most churches are added by members. Some parishes were first listed from the public parish directories of their
+        own dioceses, such as the Archdiocese of Thrissur and the Diocese of Mananthavady. Each of those church pages links
+        back to its source and says so until a member has checked it.
+      </p>
+
       <p className="border-t border-line pt-4 text-sm text-ink-soft">
         An independent initiative by lay Catholics. Not an official website of the Catholic Church or any diocese.
       </p>

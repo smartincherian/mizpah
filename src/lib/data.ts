@@ -19,6 +19,13 @@ export type Church = {
   created_by: number | null;
   created_at: string;
   updated_at: string;
+  /** Set on bulk-imported churches: the website the details came from. */
+  source: string;
+  source_id: string;
+  source_url: string;
+  /** False for imported churches until a correction to them is approved. */
+  verified: boolean;
+  location_quality: "exact" | "approximate";
 };
 
 export type Schedule = {

@@ -376,9 +376,16 @@ async function applyCorrection(t: Tx, id: number, reviewerId: number, note: stri
       );
       if (corr.target_type === "church" && (keys.includes("lat") || keys.includes("lng"))) {
         const moved = await t.one<{ lat: number; lng: number }>("SELECT lat, lng FROM churches WHERE id = $1", [corr.target_id]);
-        if (moved) await t.run("UPDATE churches SET timezone = $1 WHERE id = $2", [timezoneFor(moved.lat, moved.lng), corr.target_id]);
+        if (moved) {
+          await t.run("UPDATE churches SET timezone = $1, location_quality = 'exact' WHERE id = $2", [
+            timezoneFor(moved.lat, moved.lng),
+            corr.target_id,
+          ]);
+        }
       }
     }
+    // A reviewed correction means someone has checked an imported church.
+    if (corr.target_type === "church") await t.run("UPDATE churches SET verified = TRUE WHERE id = $1", [corr.target_id]);
   }
   await t.run(
     "UPDATE corrections SET status = 'approved', reviewed_by = $1, review_note = $2, reviewed_at = now() WHERE id = $3",
