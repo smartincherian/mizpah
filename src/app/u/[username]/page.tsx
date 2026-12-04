@@ -6,6 +6,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { isStaff } from "@/lib/roles";
 import { getCorrectionsByUser, getUserByUsername, getUserContributions, getUserStats } from "@/lib/data";
 import { getLocale } from "@/lib/locale";
+import { countAddedMe, getFeed, getMyBuddies, isBuddy } from "@/lib/posts";
+import { BuddyButton } from "@/components/BuddyButton";
+import { PostCard } from "@/components/PostCard";
 
 export const metadata: Metadata = { title: "Profile", robots: { index: false, follow: false } };
 
@@ -31,7 +34,13 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     getUserContributions(profile.id),
     getLocale(),
   ]);
-  const myCorrections = isMe ? await getCorrectionsByUser(profile.id) : [];
+  const [myCorrections, feed, added, addedMe, myBuddies] = await Promise.all([
+    isMe ? getCorrectionsByUser(profile.id) : Promise.resolve([]),
+    getFeed(me.id, { authorId: profile.id }),
+    isMe ? Promise.resolve(false) : isBuddy(me.id, profile.id),
+    isMe ? countAddedMe(me.id) : Promise.resolve(0),
+    isMe ? getMyBuddies(me.id) : Promise.resolve([]),
+  ]);
   // Others see only which churches this member helped with and what they did (descriptions): no numbers or points.
   const helped = [...new Map(contributions.filter((c) => c.church_id).map((c) => [c.church_id, c])).values()];
   const date = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString(locale, opts);
@@ -53,7 +62,11 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               {profile.parish && <>, parishioner at {profile.parish}</>}
             </p>
           </div>
-          {isMe && <Link href="/me" className="btn-quiet">Edit profile</Link>}
+          {isMe ? (
+            <Link href="/me" className="btn-quiet">Edit profile</Link>
+          ) : (
+            !profile.suspended_at && <BuddyButton id={profile.id} username={profile.username} added={added} />
+          )}
         </div>
         {profile.bio && <p className="max-w-prose whitespace-pre-line">{profile.bio}</p>}
         {isMe ? (
@@ -67,6 +80,41 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           <p className="text-ink-soft">Joined {date(profile.created_at, { month: "long", year: "numeric" })}.</p>
         )}
       </header>
+
+      {isMe && (
+        <section className="card space-y-2 p-5">
+          <p>
+            <strong>{addedMe === 1 ? "1 person has" : `${addedMe} people have`}</strong> added you as a buddy.{" "}
+            <span className="hint">Only you can see this.</span>
+          </p>
+          {myBuddies.length > 0 ? (
+            <p className="text-ink-soft">
+              Your buddies:{" "}
+              {myBuddies.map((b, i) => (
+                <span key={b.username}>
+                  {i > 0 && ", "}
+                  <Link href={`/u/${b.username}`} className="link">{b.name}</Link>
+                </span>
+              ))}
+            </p>
+          ) : (
+            <p className="text-ink-soft">You haven&apos;t added any buddies yet. Tap “Add as buddy” on someone&apos;s profile to see their posts in My buddies.</p>
+          )}
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="h-section">Posts</h2>
+        {feed.posts.length === 0 ? (
+          <p className="card p-5 text-ink-soft">
+            {isMe ? <>No posts yet. <Link href="/community" className="link">Share how you met Jesus</Link>.</> : "No posts yet."}
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {feed.posts.map((p) => <PostCard key={p.id} post={p} locale={locale} />)}
+          </div>
+        )}
+      </section>
 
       {isMe ? (
         <section className="space-y-3">

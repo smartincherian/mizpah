@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Alegreya, Alegreya_Sans } from "next/font/google";
+import { Alegreya, Alegreya_Sans, Noto_Sans_Malayalam } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import NavTabs from "@/components/NavTabs";
@@ -8,6 +8,7 @@ import { isStaff } from "@/lib/roles";
 import { countPendingCorrections } from "@/lib/data";
 import { logout } from "@/lib/actions";
 import { seasonFor } from "@/lib/liturgy";
+import { initials } from "@/lib/initials";
 import "./globals.css";
 
 // Every page reads live data, so always render per request.
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 const heading = Alegreya({ variable: "--font-heading", subsets: ["latin", "latin-ext"], weight: ["700", "800"] });
 const body = Alegreya_Sans({ variable: "--font-body", subsets: ["latin", "latin-ext"], weight: ["400", "500", "700", "800"] });
+// Malayalam posts: the browser downloads it only when a page has Malayalam text (unicode-range).
+const malayalam = Noto_Sans_Malayalam({ variable: "--font-malayalam", subsets: ["malayalam"], preload: false });
 
 export const metadata: Metadata = {
   title: { default: "Mizpah: find Mass, Confession and Adoration near you", template: "%s | Mizpah" },
@@ -32,11 +35,6 @@ function Mark() {
       <path d="M13.2 6h3.6v6h5.2v3.6h-5.2V24h-3.6v-8.4H8V12h5.2z" fill="var(--color-on-primary)" />
     </svg>
   );
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
 }
 
 async function Account() {
@@ -89,7 +87,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${heading.variable} ${body.variable} h-full antialiased`}
+      className={`${heading.variable} ${body.variable} ${malayalam.variable} h-full antialiased`}
       style={{ ["--season" as string]: season.accent }}
     >
       <body className="flex min-h-full flex-col font-sans">

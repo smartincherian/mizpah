@@ -118,6 +118,41 @@ CREATE TABLE IF NOT EXISTS contributions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_contributions_user ON contributions(user_id);
+
+-- Community: posts on the members-only wall. hidden_at is set by moderation (reports, later).
+CREATE TABLE IF NOT EXISTS posts (
+  id SERIAL PRIMARY KEY,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','ml')),
+  tag TEXT CHECK (tag IN ('met_jesus','answered_prayer','reflection','bible_verse')),
+  verse_text TEXT NOT NULL DEFAULT '',
+  verse_ref TEXT NOT NULL DEFAULT '',
+  anonymous BOOLEAN NOT NULL DEFAULT FALSE,
+  hidden_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_posts_author ON posts(author_id, id DESC);
+
+-- One-way buddies: user_id added buddy_id. No approval, no notification.
+CREATE TABLE IF NOT EXISTS buddies (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  buddy_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, buddy_id),
+  CHECK (user_id <> buddy_id)
+);
+CREATE INDEX IF NOT EXISTS idx_buddies_buddy ON buddies(buddy_id);
+
+-- "I prayed a Hail Mary" on a post: once per member per post. Only the author sees the total.
+CREATE TABLE IF NOT EXISTS hail_marys (
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, user_id)
+);
 `;
 
 type Globals = { __mcbPool?: Pool; __mcbSchema?: Promise<void> };

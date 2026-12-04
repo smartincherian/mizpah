@@ -19,6 +19,7 @@ import { getChurch, getSchedule } from "./data";
 import { getSettings, setSetting } from "./settings";
 import { INVITE_ONLY_MESSAGE, countSuperadmins, lockOpenInvite, markInviteUsed, noMembersYet } from "./members";
 import { canCreateInvite, expiryFrom, inviteAllowance, newInviteToken } from "./invites";
+import { parsePost } from "./posts-rules";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -549,4 +550,102 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   await setSetting("invite_limit_admin", values[1]);
   revalidatePath("/admin/settings");
   return { ok: "Settings saved." };
+}
+
+// ---------- community: posts, Hail Marys, buddies ----------
+
+function postFields(fd: FormData) {
+  const get = (k: string) => {
+    const v = fd.get(k);
+    return typeof v === "string" ? v.slice(0, 6000) : "";
+  };
+  return parsePost({
+    title: get("title"),
+    body: get("body"),
+    language: get("language"),
+    tag: get("tag"),
+    verse_text: get("verse_text"),
+    verse_ref: get("verse_ref"),
+    anonymous: get("anonymous"),
+  });
+}
+
+export async function createPost(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser("/community");
+  const p = postFields(fd);
+  if (typeof p === "string") return { error: p };
+  const row = await db.one<{ id: number }>(
+    `INSERT INTO posts (author_id, title, body, language, tag, verse_text, verse_ref, anonymous)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [user.id, p.title, p.body, p.language, p.tag, p.verse_text, p.verse_ref, p.anonymous],
+  );
+  revalidatePath("/community");
+  revalidatePath(`/u/${user.username}`);
+  redirect(`/community/posts/${row!.id}`);
+}
+
+export async function updatePost(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser("/community");
+  const id = Number(fd.get("id"));
+  if (!Number.isInteger(id)) return { error: "That post no longer exists." };
+  const p = postFields(fd);
+  if (typeof p === "string") return { error: p };
+  const row = await db.one<{ id: number }>(
+    `UPDATE posts SET title = $1, body = $2, language = $3, tag = $4, verse_text = $5, verse_ref = $6,
+            anonymous = $7, updated_at = now()
+     WHERE id = $8 AND author_id = $9 AND hidden_at IS NULL RETURNING id`,
+    [p.title, p.body, p.language, p.tag, p.verse_text, p.verse_ref, p.anonymous, id, user.id],
+  );
+  if (!row) return { error: "You can't edit this post." };
+  revalidatePath("/community");
+  revalidatePath(`/u/${user.username}`);
+  redirect(`/community/posts/${id}`);
+}
+
+export async function deletePost(fd: FormData): Promise<void> {
+  const user = await requireUser("/community");
+  const id = Number(fd.get("id"));
+  if (Number.isInteger(id)) await db.run("DELETE FROM posts WHERE id = $1 AND author_id = $2", [id, user.id]);
+  revalidatePath("/community");
+  revalidatePath(`/u/${user.username}`);
+  redirect("/community");
+}
+
+/** Pray (or undo) a Hail Mary for someone else's visible post. */
+export async function toggleHailMary(fd: FormData): Promise<void> {
+  const user = await requireUser("/community");
+  const id = Number(fd.get("id"));
+  if (!Number.isInteger(id)) return;
+  if (fd.get("prayed") === "1") {
+    await db.run("DELETE FROM hail_marys WHERE post_id = $1 AND user_id = $2", [id, user.id]);
+  } else {
+    await db.run(
+      `INSERT INTO hail_marys (post_id, user_id)
+       SELECT p.id, $2 FROM posts p JOIN users u ON u.id = p.author_id
+       WHERE p.id = $1 AND p.author_id <> $2 AND p.hidden_at IS NULL AND u.suspended_at IS NULL
+       ON CONFLICT DO NOTHING`,
+      [id, user.id],
+    );
+  }
+  revalidatePath("/community");
+  revalidatePath(`/community/posts/${id}`);
+}
+
+/** Add or remove someone as a buddy. One-way; they are not told. */
+export async function toggleBuddy(fd: FormData): Promise<void> {
+  const user = await requireUser("/community");
+  const id = Number(fd.get("id"));
+  const username = str(fd, "username", 40);
+  if (!Number.isInteger(id) || id === user.id) return;
+  if (fd.get("added") === "1") {
+    await db.run("DELETE FROM buddies WHERE user_id = $1 AND buddy_id = $2", [user.id, id]);
+  } else {
+    await db.run(
+      `INSERT INTO buddies (user_id, buddy_id)
+       SELECT $1, id FROM users WHERE id = $2 AND suspended_at IS NULL ON CONFLICT DO NOTHING`,
+      [user.id, id],
+    );
+  }
+  revalidatePath("/community");
+  if (username) revalidatePath(`/u/${username}`);
 }
